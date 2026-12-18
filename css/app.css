@@ -22,6 +22,11 @@
  --body:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',system-ui,sans-serif;
  --ease:cubic-bezier(.2,.8,.2,1);
  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+ /* iPhone floating glass tab bar */
+ --pill-h:62px;--pill-b:max(10px,calc(var(--sb) - 6px));
+ --pill-bg:rgba(255,255,255,.62);--pill-solid:rgba(255,255,255,.97);--pill-edge:rgba(255,255,255,.7);
+ --pill-shadow:0 1px 1px rgba(20,32,57,.05),0 10px 32px -10px rgba(20,32,57,.28),0 0 0 .5px rgba(20,32,57,.08);
+ --pill-on-bg:rgba(30,58,138,.11);--pill-on-ink:#1E3A8A;
  color-scheme:light}
 @media (prefers-color-scheme:dark){:root{
  --canvas:#0C1019;--surface:#181F2F;--sunken:#111725;--raised:#232B3E;
@@ -37,6 +42,9 @@
  --slate:#7D879C;--slate-ink:#A5AEC3;--slate-bg:rgba(165,174,195,.13);
  --glass:rgba(17,23,37,.84);--scrim:rgba(0,0,0,.58);
  --float:0 1px 2px rgba(0,0,0,.4),0 14px 34px -10px rgba(0,0,0,.7);
+ --pill-bg:rgba(30,38,56,.6);--pill-solid:rgba(30,38,56,.97);--pill-edge:rgba(255,255,255,.12);
+ --pill-shadow:0 1px 1px rgba(0,0,0,.3),0 12px 34px -10px rgba(0,0,0,.75),0 0 0 .5px rgba(0,0,0,.5);
+ --pill-on-bg:rgba(127,166,255,.17);--pill-on-ink:#A9C2FF;
  color-scheme:dark}}
 
 /* ---------- base ---------- */
@@ -72,17 +80,26 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 #nav button[aria-current="page"]{color:var(--tint)}
 #nav button[aria-current="page"] svg{stroke-width:2.2}
 #nav button:active{opacity:.6}
-/* iPhone (below 768px): the page itself never scrolls. #shell fills the screen as a column, #main is the scroller and the tab bar
-   is an ordinary flex item at the bottom. A position:fixed bar with backdrop-filter can be painted mid-screen by iOS during
-   momentum scrolling; with nothing fixed and nothing scrolling under the bar, that cannot happen. */
+/* iPhone (below 768px): the page itself never scrolls. #shell is a fixed box sized from the viewport units (never bottom:0 or
+   height:100%: in an iOS home-screen app those can come out shorter than the screen and leave a band under the tab bar).
+   100dvh in a Safari tab (follows the toolbar), 100lvh in the home-screen app. #main is the only scroller and runs under the
+   floating glass tab bar, which sits just above the home indicator. */
 @media (max-width:767.98px){
- html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+ html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--canvas)}
  body{min-height:0}
- #shell{position:fixed;top:0;right:0;bottom:0;left:0;min-height:0;display:flex;flex-direction:column}
- #main{order:1;flex:1 1 auto;min-height:0;max-width:none;margin:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
-  scroll-padding-top:calc(var(--st) + 16px);
-  padding:calc(var(--st) + 16px) max(calc(16px + var(--sr)),calc((100% - 648px) / 2)) 24px max(calc(16px + var(--sl)),calc((100% - 648px) / 2))}
- #nav{order:2;position:relative;left:auto;right:auto;bottom:auto;flex:none;background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+ #shell{position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;min-height:0;overflow:hidden;background:var(--canvas)}
+ @supports (height:100dvh){#shell{height:100dvh}}
+ @media (display-mode:standalone){#shell{height:100vh}@supports (height:100lvh){#shell{height:100lvh}}}
+ #main{position:absolute;top:0;left:0;right:0;bottom:0;max-width:none;margin:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
+  scroll-padding-top:calc(var(--st) + 16px);scroll-padding-bottom:calc(var(--pill-b) + var(--pill-h) + 16px);
+  padding:calc(var(--st) + 16px) max(calc(16px + var(--sr)),calc((100% - 648px) / 2)) calc(var(--pill-b) + var(--pill-h) + 16px) max(calc(16px + var(--sl)),calc((100% - 648px) / 2))}
+ #nav{position:absolute;z-index:20;left:calc(12px + var(--sl));right:calc(12px + var(--sr));bottom:var(--pill-b);height:var(--pill-h);
+  max-width:480px;margin:0 auto;padding:5px;gap:2px;border-radius:28px;
+  background:var(--pill-bg);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+  border:1px solid var(--pill-edge);box-shadow:var(--pill-shadow);-webkit-transform:translateZ(0);transform:translateZ(0)}
+ #nav button{max-width:none;min-height:0;height:100%;gap:3px;border-radius:23px;font-size:11px}
+ #nav button[aria-current="page"]{background:var(--pill-on-bg);color:var(--pill-on-ink)}
+ @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){#nav{background:var(--pill-solid)}}
 }
 .mark{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:-.02em;color:var(--ink)}
 @media (min-width:768px){
@@ -105,6 +122,7 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
  #nav .foot{display:flex;align-items:center;gap:8px;margin-top:auto;padding:10px 12px;color:var(--ink-2);font-size:13px}
 }
 @media (hover:hover){#nav button:hover{color:var(--ink)}#nav button[aria-current="page"]:hover{color:var(--tint)}}
+@media (max-width:767.98px) and (hover:hover){#nav button[aria-current="page"]:hover{color:var(--pill-on-ink)}}
 
 /* ---------- header ---------- */
 .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
@@ -389,7 +407,7 @@ input[type=date].inp::-webkit-date-and-time-value{text-align:left}
 .ver{color:var(--ink-2);font-size:13px;text-align:center;margin:26px 0 0}
 
 /* ---------- toast ---------- */
-#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 86px);transform:translate(-50%,16px);opacity:0;pointer-events:none;z-index:60;background:var(--ink);color:var(--canvas);
+#toast{position:fixed;left:50%;bottom:calc(var(--pill-b) + var(--pill-h) + 12px);transform:translate(-50%,16px);opacity:0;pointer-events:none;z-index:60;background:var(--ink);color:var(--canvas);
  padding:12px 18px;border-radius:16px;font-weight:600;font-size:14px;max-width:min(calc(100vw - 32px),520px);width:max-content;text-align:center;transition:opacity .2s var(--ease),transform .24s var(--ease);box-shadow:var(--float)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:768px){#toast{bottom:calc(var(--sb) + 28px);left:calc(50% + 42px)}}
