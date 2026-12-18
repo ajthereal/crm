@@ -94,7 +94,7 @@ function renderToday(){
  o+='<section class="readout" aria-label="Your numbers"><div class="figs">'+
   '<div class="fig"><b>'+s.chatsToday+'</b><span>chats today</span></div>'+
   '<div class="fig"><b>'+s.presentations+'</b><span>presented this month</span></div>'+
-  '<div class="fig'+(g.win?' win':'')+'"><b>'+h(g.big)+(g.of?'<small> / '+h(g.of)+'</small>':'')+'</b><span>'+h(g.label)+'</span><span class="meter" aria-hidden="true"><i style="width:'+g.pct+'%"></i></span></div></div>';
+  '<div class="fig'+(g.win?' win':'')+'"><b>'+h(g.big)+'</b><span>'+h(g.label)+'</span><span class="meter" aria-hidden="true"><i style="width:'+g.pct+'%"></i></span></div></div>';
  var nd=noData();
  if(nd||!list.length){o+='</section><div class="sec"><h2>Power hour</h2></div>';
   return o+(nd||emptyCard('Nothing due today. Nice.','Everyone has a next step in the future. Add new names to keep the pipeline full.'))}

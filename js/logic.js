@@ -266,15 +266,18 @@ function scoreboard(M,ym){
 function todayStats(M){
  var t=M.today,ym=t.slice(0,7),s=scoreboard(M,ym);
  return {chatsToday:chatsOn(M,t),presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget,gsv:s.gsv,gsvTarget:s.gsvTarget,settle:settleInfo(t,M.cfg.settleDay)}}
-/* Today's GSV cell: "6,412 / 10,000" and a bar of gsv/target (max 100%). No GSV row yet this month reads 0.
+/* Today's GSV cell: big "6,412", label "of 10,000 GSV", and a bar of gsv/target (max 100%). No GSV row yet this month reads 0.
+   The target sits in the label, not next to the number, so three cells side by side never wrap on an iPhone.
+   No target (0 or missing): "GSV this month". of is still returned (the target as text) but Today no longer shows it.
    The team volume read failed (and no copy on this device), or it is still on its first read: a dash, never a broken cell.
-   si (optional, from settleInfo): up to and on the settle day the label reads "GSV · settle by Dec 14". */
+   si (optional, from settleInfo): up to and on the settle day the label reads "of 10,000 GSV · settle by Dec 14"
+   ("GSV · settle by Dec 14" with no target). */
 function gsvCell(gsv,target,err,reading,si){
  var tg=+target||0,has=gsv!=null&&isFinite(+gsv);
  if(!has&&err)return {big:'–',of:'',label:'GSV unavailable',pct:0,win:false};
  if(!has&&reading)return {big:'–',of:'',label:'Reading GSV…',pct:0,win:false};
  var n=has?+gsv:0;
- return {big:fmtN(n),of:fmtN(tg),label:si&&!si.passed?'GSV · settle by '+fmtD(si.settleDate):'GSV this month',pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
+ return {big:fmtN(n),of:fmtN(tg),label:(tg>0?'of '+fmtN(tg)+' GSV':si&&!si.passed?'GSV':'GSV this month')+(si&&!si.passed?' · settle by '+fmtD(si.settleDate):''),pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
 /* ---------- settle points by a day of the month (GSV month still ends on the last day) ----------
    settleDay is kept to 1..28 (a bad or missing value reads as 14). daysLeftMonth counts to the month's last day,
    the same as the Scoreboard always has (Dec 18 -> 13). On the settle day itself daysToSettle is 0. */
