@@ -1,0 +1,45 @@
+# CRM
+
+A small CRM web app for AJ's Success Together work, for iPhone and iPad (Safari, add to Home Screen). It lives at `<GitHub Pages>/crm/`.
+
+Four screens:
+
+- **Today**: the power hour. One ranked list: hot deals, overdue follow-ups, due today, stalled people, reorders due, Not Now people to try again, and new names never contacted. Done logs what happened, the next step and the date in one sheet.
+- **Pipeline**: this month only, two tracks. Customers (New, Talking, Presented, Closed this month) and Builders (Warming Partner, Partner this month).
+- **Customers**: everyone who is a customer or has ordered, grouped by reorder timing (Due, Slipping, Lapsed, Active, No order date) plus VIP. Log an order from any row or from + Order.
+- **Scoreboard**: closes against the target, chats, presentations, new names, builders, orders, revenue, GV, stage moves and closes by source, for any month. Settings (gear) holds targets, goals, sources, the connection and the Apps Script check.
+
+## Data
+
+Everything is in the HQ Data Google Sheet, through the same Apps Script web app that HQ and Library use (same link and secret code; the app picks them up from Library or HQ on the same site).
+
+| Tab | Used for |
+|---|---|
+| people | everyone (rows with stage `Merged` are ignored everywhere) |
+| purchases | the order log, append only. `src` = `seed` (backfilled from lastOrder, never counts as a close), `crm` (logged here), empty (logged in HQ) |
+| touchlog | contact log, append only |
+| stagelog | stage history, append only (starts Dec 17, 2026) |
+| crmcfg | settings as `key`, `value` rows (targets, goals, sources, reorder window) |
+
+The app never rewrites the people tab. Its writes are single changes the Apps Script checks: `move` and `no` (already live), plus `set` (next step, next date, last contact, source, hot, waiting) and `order` (one purchases row, sent twice is saved once) from the new crm file. Settings rewrite only the small crmcfg tab, and only if nobody changed it since it was read.
+
+The last good read is kept on the device, so the app opens at once and offline. Changes made offline wait on the device and go to the Sheet when the connection is back. Anything that fails says why.
+
+## Setup (3 steps)
+
+1. In your Apps Script project, open the file `crm`, select everything and paste `apps-script/crm-paste.txt` over it. Save.
+2. Deploy > Manage deployments > Edit (pencil) > Version: New version > Deploy.
+3. Open the app, Scoreboard > gear > Setup, and press **Check Apps Script**. It should say Up to date.
+
+If the app asks for a connection, paste the Apps Script `/exec` link and the secret code (the same as in HQ) in Settings and press Test.
+
+## Files
+
+- `index.html`: the shell. `css/app.css`: HQ's tokens, dark and light.
+- `js/logic.js`: all the rules and numbers (no page code; also runs in node).
+- `js/data.js`: reading the Sheet, the change queue, plain error messages.
+- `js/app.js`: the screens and sheets.
+- `sw.js`: offline shell (bump `V` and the `?v=` numbers when a file changes).
+- `apps-script/crm.gs` and `crm-paste.txt`: the crm file (same content).
+- `tests/logic.test.js`: `node tests/logic.test.js`.
+- `tests/mock-server.js`: `node tests/mock-server.js`, then open http://localhost:8787/crm/ and connect with link `http://localhost:8787/exec` and secret code `demo` (made-up people). `--old` acts like the Apps Script before the update.

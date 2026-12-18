@@ -1,0 +1,133 @@
+/* CRM data: the people, purchases (orders), touchlog, stagelog and crmcfg tabs of the HQ Data Google Sheet,
+   reached through the same AJHQ Apps Script web app that HQ and Library use (same link and secret code).
+   The last good read is kept on this device, so the app opens at once and works offline. Changes wait in a queue
+   on this device until Apps Script says it saved them. */
+'use strict';
+var CFG={url:'',token:''};
+var K={cfg:'crm-cfg',cache:'crm-cache',queue:'crm-queue',ui:'crm-ui'};
+var TABS=['people','purchases','touchlog','stagelog','crmcfg'];
+var D={base:null,at:0,err:'',warn:'',loading:0,offline:0};
+var Q=[];
+function lsGet(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
+var FULLTOLD=0;
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){if(!FULLTOLD){FULLTOLD=1;toast('This device has no room to keep a copy of your CRM. It still works, but it will not open offline.')}return false}}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+
+/* Connection: crm-cfg, or the Library or HQ link on this same site (same {url, token} shape) */
+function cfgLoad(){
+ var c=lsGet(K.cfg,null);
+ if(!c||!c.url||!c.token){
+  var o=lsGet('lib-cfg',null);if(!o||!o.url||!o.token)o=lsGet('hq-sync',null);
+  if(o&&o.url&&o.token){c={url:String(o.url),token:String(o.token)};lsSet(K.cfg,c)}}
+ if(c&&c.url)CFG={url:String(c.url).trim(),token:String(c.token||'').trim()};
+ var cache=lsGet(K.cache,null);
+ if(cache&&cache.tabs&&Array.isArray(cache.tabs.people)){D.base=fillTabs(cache.tabs);D.at=+cache.at||0}
+ Q=lsGet(K.queue,[]);if(!Array.isArray(Q))Q=[]}
+function cfgSave(url,token){CFG={url:String(url||'').trim(),token:String(token||'').trim()};lsSet(K.cfg,CFG)}
+function connected(){return !!(CFG.url&&CFG.token)}
+function fillTabs(t){var o={};TABS.forEach(function(n){o[n]=Array.isArray(t[n])?t[n]:[]});return o}
+
+/* ---------- talking to Apps Script (same calls as Library) ---------- */
+function apiErr(j){var e=new Error(j.error==='server'?'server:'+(j.message||''):String(j.error));e.api=1;e.code=String(j.error);e.msg=j.message?String(j.message):'';return e}
+function getTab(n,cfg){cfg=cfg||CFG;return fetch(cfg.url+'?token='+encodeURIComponent(cfg.token)+'&name='+encodeURIComponent(n),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.error)throw apiErr(j);if(!j||!Array.isArray(j.rows))throw new Error('norows');return j.rows})}
+function getTabs(names,cfg){
+ cfg=cfg||CFG;
+ return fetch(cfg.url+'?token='+encodeURIComponent(cfg.token)+'&name='+names[0]+'&names='+names.join(','),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  if(j&&j.error)throw apiErr(j);
+  if(j&&j.tabs)return j.tabs;
+  /* an older Apps Script has no batch read: read the tabs one by one */
+  var out={};return names.reduce(function(p,n){return p.then(function(){return getTab(n,cfg).then(function(r){out[n]={rows:r}},function(e){out[n]={error:String(e.message||e)}})})},Promise.resolve()).then(function(){return out})})}
+function postJSON(o){o.token=CFG.token;return fetch(CFG.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(o)}).then(function(r){return r.json()}).then(function(j){if(j&&j.error)throw apiErr(j);return j})}
+
+var NEEDS_UPDATE="Your Apps Script doesn't have the CRM update yet. Paste the new crm file and deploy a new version (see Settings > Setup).";
+function isOld(e){return !!e&&(String(e.msg||'').indexOf('__op__')>-1)}
+function isNet(e){return !!e&&!e.api&&e.name==='TypeError'}
+/* a plain sentence for every way a request can fail */
+function why(e){
+ var m=String(e&&e.message||e);
+ if(isOld(e))return NEEDS_UPDATE;
+ if(m==='nosync')return 'The CRM is not connected to your Google Sheet yet. Open Settings and connect it, because your people come through it.';
+ if(m==='token')return (e&&e.msg)||'The secret code does not match the one in your Apps Script, so it refused. Check the code in Settings.';
+ if(m==='stale')return 'Someone changed that tab while you were editing. Try again.';
+ if(m==='empty-refused')return 'Apps Script refused to save an empty list.';
+ if(m==='norows')return 'Apps Script answered without the list it was asked for. It may need a new deployment.';
+ if(m==='nopeople')return 'Apps Script answered, but the people tab did not come back: ';
+ if(m.indexOf('server:')===0)return 'Apps Script hit an error while reading or writing the Sheet: '+m.slice(7,160);
+ if(e&&e.msg)return e.msg;
+ if(m==='bad-request')return 'Apps Script did not understand the request. Your Apps Script may be an older version: deploy a new version.';
+ if(e&&e.name==='SyntaxError')return 'Apps Script sent back something that is not data. Check the Apps Script link in Settings: it should end in /exec.';
+ if(e&&e.name==='TypeError')return 'Could not reach Apps Script. Check your internet connection and try again.';
+ return m.slice(0,180)}
+
+/* ---------- reading the Sheet ---------- */
+var PULL=null;
+function pull(){
+ if(!connected())return Promise.reject(new Error('nosync'));
+ if(PULL)return PULL;
+ D.loading=1;
+ PULL=getTabs(TABS).then(function(t){
+  var p=t.people;
+  if(!p||p.error||!Array.isArray(p.rows)){var e=new Error(p&&p.error?p.error:'norows');if(p&&p.error==='token')e=apiErr({error:'token'});throw e}
+  var miss=[],tabs={};
+  TABS.forEach(function(n){var x=t[n];if(x&&Array.isArray(x.rows))tabs[n]=x.rows;else{tabs[n]=D.base&&D.base[n]?D.base[n]:[];if(n!=='crmcfg')miss.push(n)}});
+  D.base=fillTabs(tabs);D.at=Date.now();D.err='';D.offline=0;
+  D.warn=miss.length?'These tabs did not come back from Apps Script: '+miss.join(', ')+'. Their numbers may be out of date.':'';
+  lsSet(K.cache,{at:D.at,tabs:D.base});
+  D.loading=0;PULL=null}).catch(function(e){D.loading=0;PULL=null;if(isNet(e))D.offline=1;throw e});
+ return PULL}
+
+/* ---------- the change queue: one change at a time, in order, kept until Apps Script answers ok ---------- */
+function saveQ(){lsSet(K.queue,Q)}
+function enqueue(b,label){Q.push({id:uid(),b:b,label:label||'Saved',t:Date.now(),block:''});saveQ();if(typeof onData==='function')onData();return flush()}
+var FL=null,FLT=0,NETTOLD=0;
+function flush(){
+ if(FL)return FL;
+ if(!connected()||!Q.length)return Promise.resolve();
+ clearTimeout(FLT);
+ var done=[];
+ FL=(function next(){
+  var it=Q[0];
+  if(!it||it.block)return Promise.resolve();
+  return postJSON(JSON.parse(JSON.stringify(it.b))).then(function(j){
+   Q.shift();saveQ();done.push(it.label);
+   if(D.base){applyOp(D.base,it.b,todayIn());if(j&&j.person&&it.b.op==='set')Object.keys(j.person).forEach(function(k){D.base.people.forEach(function(r){if(String(r.id)===String(j.person.id)&&String(r.stage)!=='Merged')r[k]=j.person[k]})});lsSet(K.cache,{at:D.at,tabs:D.base})}
+   D.offline=0;NETTOLD=0;
+   return next()},function(e){
+   if(isNet(e)){D.offline=1;if(!NETTOLD){NETTOLD=1;toast('Saved on this device. It goes to the Sheet when you are online again.')}FLT=setTimeout(flush,30000);return}
+   if(isOld(e)){Q.forEach(function(x){if(x.b.op)x.block=NEEDS_UPDATE});if(!it.block)it.block=NEEDS_UPDATE;saveQ();toast(NEEDS_UPDATE);return}
+   /* Apps Script refused this one change (moved by someone else, person gone, ...): drop it and show why */
+   Q.shift();saveQ();toast('Not saved: '+why(e));
+   return pull().catch(function(){}).then(next)})})().then(function(){
+  FL=null;
+  if(done.length)toast(done.length===1?done[0]:done.length+' changes saved to the Sheet');
+  if(typeof onData==='function')onData();
+  /* a change added while the last answer was on its way */
+  if(Q.length&&!Q[0].block&&!D.offline)setTimeout(flush,0)},function(e){FL=null;if(typeof onData==='function')onData()});
+ return FL}
+function retryBlocked(){Q.forEach(function(x){x.block=''});saveQ();return flush()}
+function discardQueue(){Q=[];saveQ();if(typeof onData==='function')onData()}
+window.addEventListener('online',function(){flush()});
+
+/* what the screens show: the Sheet copy plus the changes still waiting */
+function viewTabs(today){
+ var b=D.base||fillTabs({});
+ var T={people:b.people.slice(),purchases:b.purchases.slice(),touchlog:b.touchlog.slice(),stagelog:b.stagelog.slice(),crmcfg:b.crmcfg};
+ Q.forEach(function(it){applyOp(T,it.b,today)});
+ return T}
+
+/* ---------- settings: the small crmcfg tab, written whole with base (refused as stale if it changed meanwhile) ---------- */
+function saveCfgTab(c){
+ if(!connected())return Promise.reject(new Error('nosync'));
+ function once(){return getTab('crmcfg').catch(function(e){if(e.message==='norows')return [];throw e}).then(function(rows){
+  var mine=cfgRows(c),have={};mine.forEach(function(r){have[r.key]=1});
+  var keep=rows.filter(function(r){var k=String(r.key||'').trim();return k&&!have[k]}).map(function(r){return {key:String(r.key),value:String(r.value==null?'':r.value)}});
+  var out=mine.concat(keep);
+  return postJSON({name:'crmcfg',rows:out,base:rows.length}).then(function(){return out})})}
+ return once().catch(function(e){if(e.code==='stale')return once();throw e}).then(function(out){
+  if(D.base){D.base.crmcfg=out;lsSet(K.cache,{at:D.at,tabs:D.base})}return out})}
+
+/* ---------- Check Apps Script: a harmless op. The old crm file answers with its "not __op__" message. ---------- */
+function pingScript(anyId){
+ if(!connected())return Promise.reject(new Error('nosync'));
+ return postJSON({action:'move',op:'ping',from:'__op__',personId:anyId||'x'}).then(function(j){return j&&j.crm>=2?'ok':'old'},function(e){
+  if(isOld(e)||e.code==='not-found'||e.code==='changed')return 'old';throw e})}

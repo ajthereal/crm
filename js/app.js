@@ -1,0 +1,379 @@
+/* CRM screens: Today (power hour), Pipeline (this month), Customers (reorders and VIPs), Scoreboard.
+   Rendering and taps only; the numbers come from logic.js, the Sheet from data.js. */
+'use strict';
+var UI=Object.assign({tab:'today',track:'cust',cg:'due'},lsGet(K.ui,{}));
+UI.ym='';UI.showAll=false;UI.showOlder=false;UI.colAll={};UI.method={};
+var M=null,TODAY='';
+var TABN=[['today','Today','today'],['pipeline','Pipeline','pipeline'],['customers','Customers','customers'],['score','Scoreboard','score']];
+var CAT={hot:'Hot deals',overdue:'Overdue',today:'Due today',stalled:'Stalled',reorder:'Reorder due',retry:'Try again',new:'New names'};
+var OUTC=['Replied','No reply','Meeting set','Presented','Said yes','Ordered','Not now'];
+var WHEN=[[1,'Tomorrow'],[3,'3 days'],[7,'1 week'],[14,'2 weeks'],[30,'1 month']];
+var DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+var COLCAP=25;
+
+/* ---------- small helpers ---------- */
+function h(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var IC={
+ today:'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+ pipeline:'<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
+ customers:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.6 5.2"/>',
+ score:'<path d="M5 20V11M11 20V5M17 20v-6M3 20h18"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+ refresh:'<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ chat:'<path d="M4 20l1.3-3.8A8 8 0 1 1 8 19z"/>',
+ insta:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".7" fill="currentColor"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'};
+function ic(n,s){s=s||22;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>'}
+var TT=0;function toast(m){var t=document.getElementById('toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(TT);TT=setTimeout(function(){t.classList.remove('on')},Math.min(9000,2600+m.length*45))}
+function hhmm(t){try{return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'})}catch(e){return ''}}
+function updated(){return D.loading?'Updating...':D.at?'Last updated '+hhmm(D.at):'Not loaded yet'}
+function longDate(iso){return DAYS[(dnum(iso)+4)%7]+', '+MONL[+iso.slice(5,7)-1]+' '+(+iso.slice(8,10))}
+function stCls(st){return {'Relationship':'s-talk','Prospect':'s-pres','Closing':'s-pres','Warming Partner':'s-build','Partner':'s-build','Customer':'s-close','TRME Active':'s-close','Not Now':'s-no'}[st]||''}
+function stChip(st){return st?'<span class="chip '+stCls(st)+'">'+h(st)+'</span>':''}
+function pid(a){return a.getAttribute('data-id')||''}
+function saveUI(){lsSet(K.ui,{tab:UI.tab,track:UI.track,cg:UI.cg})}
+function person(id){return M&&M.byId[id]||null}
+
+/* ---------- data to screen ---------- */
+function rebuild(){TODAY=todayIn();M=model(viewTabs(TODAY),TODAY)}
+function onData(){rebuild();render();if(SH&&(SH.kind==='person'||SH.kind==='source')){var a=document.activeElement;if(!(a&&SH.el.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName)))drawSheet()}}
+function refresh(quiet){
+ if(!connected()){openSheet('settings');return Promise.resolve()}
+ D.loading=1;render();
+ return flush().then(function(){return pull()}).then(function(){D.err=''},function(e){D.err=(D.base&&D.base.people.length?'Showing the copy from '+(D.at?hhmm(D.at):'earlier')+'. ':'')+why(e);if(!quiet)toast(why(e))}).then(function(){D.loading=0;onData()})}
+
+/* ---------- shell ---------- */
+function render(){
+ var nav=document.getElementById('nav'),main=document.getElementById('main');
+ nav.innerHTML='<div class="brand">CRM</div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
+  '<div class="foot">'+h(updated())+'</div>';
+ var f={today:renderToday,pipeline:renderPipeline,customers:renderCustomers,score:renderScore}[UI.tab]||renderToday;
+ main.innerHTML=f()}
+function header(title,sub,extra){
+ return '<header class="hd"><div><h1>'+h(title)+'</h1><div class="sub">'+h(sub)+'</div></div><div class="hda">'+(extra||'')+
+  '<button class="ib" data-act="search" aria-label="Search people">'+ic('search',20)+'</button>'+
+  '<button class="ib'+(D.loading?' spin':'')+'" data-act="refresh" aria-label="Refresh from the Sheet">'+ic('refresh',20)+'</button></div></header>'+banners()}
+function banners(){
+ var o='';
+ if(!connected())o+='<div class="banner bad"><span>Not connected to your Google Sheet yet, so there is nothing to show.<div class="bt"><button data-act="settings">Open Settings</button></div></span></div>';
+ else if(D.err)o+='<div class="banner bad"><span>'+h(D.err)+'<div class="bt"><button data-act="refresh">Try again</button></div></span></div>';
+ if(D.warn)o+='<div class="banner"><span>'+h(D.warn)+'</span></div>';
+ var bl=Q.filter(function(x){return x.block});
+ if(bl.length)o+='<div class="banner bad"><span>'+plural(Q.length,'change')+' not saved to the Sheet. '+h(bl[0].block)+'<div class="bt"><button data-act="qretry">Try again</button><button data-act="qdiscard">Discard</button></div></span></div>';
+ else if(Q.length&&!FL)o+='<div class="banner"><span>'+plural(Q.length,'change')+' waiting to go to the Sheet'+(D.offline?' (offline)':'')+'.<div class="bt"><button data-act="qretry">Send now</button></div></span></div>';
+ return o}
+function contactBtns(p){
+ var wa=waUrl(p),ig=igUrl(p),id=h(p.id),o='';
+ if(wa)o+='<a class="ab green" href="'+h(wa)+'" target="_blank" rel="noopener" data-m="whatsapp" data-id="'+id+'">'+ic('chat',16)+'WhatsApp</a>';
+ if(ig)o+='<a class="ab" href="'+h(ig)+'" target="_blank" rel="noopener" data-m="instagram" data-id="'+id+'">'+ic('insta',16)+'Instagram</a>';
+ if(!wa&&!ig)o+='<span class="nocontact">No phone or Instagram</span>';
+ return o}
+function emptyCard(t,line,btn){return '<div class="empty"><b>'+h(t)+'</b>'+h(line)+(btn||'')+'</div>'}
+function noData(){
+ if(!connected())return emptyCard('Connect your Sheet','Open Settings and paste your Apps Script link and secret code.','<button class="btn" data-act="settings">Open Settings</button>');
+ if(D.loading&&!D.base)return emptyCard('Loading your people','This takes a few seconds the first time.');
+ if(!D.base)return emptyCard('Nothing loaded yet','Tap refresh to read your Sheet.','<button class="btn" data-act="refresh">Refresh</button>');
+ return ''}
+
+/* ---------- Today ---------- */
+function renderToday(){
+ var s=todayStats(M),list=powerHour(M),ph=phShown(list,M.cfg,UI.showAll),cap=ph.cap,shown=ph.shown;
+ var o=header('Today',longDate(TODAY)+' · '+updated());
+ o+='<div class="stats"><div class="stat"><b>'+s.chatsToday+'</b><span>chats today</span></div>'+
+  '<div class="stat"><b>'+s.presentations+'</b><span>presented this month</span></div>'+
+  '<div class="stat'+(s.closes>=s.closeTarget?' on':'')+'"><b>'+s.closes+'<small> / '+s.closeTarget+'</small></b><span>closes this month</span></div></div>';
+ var nd=noData();if(nd)return o+'<div class="sec"><h2>Power hour</h2></div>'+nd;
+ o+='<div class="sec"><h2>Power hour</h2><span>'+(list.length?(list.length>cap&&!UI.showAll?cap+' of '+list.length:plural(list.length,'person')):'')+'</span></div>';
+ if(!list.length)return o+emptyCard('Nothing due today. Nice.','Everyone has a next step in the future. Add new names to keep the pipeline full.');
+ var last='';o+='<div class="list">';
+ shown.forEach(function(x){if(x.cat!==last){if(last)o+='</div><div class="list">';o+='<div class="sec" style="margin-top:'+(last?'14':'2')+'px"><span>'+CAT[x.cat]+'</span></div>';last=x.cat}o+=pcard(x)});
+ o+='</div>';
+ if(list.length>cap)o+='<button class="more" data-act="showall">'+(UI.showAll?'Show fewer':'Show all '+list.length)+'</button>';
+ return o}
+function pcard(x){var p=x.p,id=h(p.id);
+ return '<div class="pc '+x.tone+'"><button class="pc-main" data-act="person" data-id="'+id+'"><div class="pc-top"><b>'+h(nameOf(p))+'</b>'+stChip(p.stage)+'</div><div class="why '+x.tone+'">'+h(x.why)+'</div></button>'+
+  '<div class="pc-acts">'+contactBtns(p)+'<button class="ab done" data-act="done" data-id="'+id+'">'+ic('check',16)+'Done</button></div></div>'}
+
+/* ---------- Pipeline ---------- */
+function mini(p,line,tn,chip){return '<button class="mini '+(tn||'')+'" data-act="person" data-id="'+h(p.id)+'"><b><span>'+h(nameOf(p))+'</span>'+(chip?stChip(p.stage):'')+'</b><div class="why '+(tn||'')+'">'+h(line)+'</div></button>'}
+function capList(key,arr,fn){
+ var all=UI.colAll[key],sh=all?arr:arr.slice(0,COLCAP),o=sh.map(fn).join('');
+ if(arr.length>COLCAP)o+='<button class="linkb" data-act="colall" data-v="'+key+'">'+(all?'Show fewer':'Show all '+arr.length)+'</button>';
+ return o}
+function col(title,n,sub,body){return '<section class="col"><div class="col-h"><h3>'+h(title)+(sub?'<small>'+h(sub)+'</small>':'')+'</h3><b>'+n+'</b></div>'+(body||'<div class="empty">No one here yet.</div>')+'</section>'}
+function openMini(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),false)}
+function renderPipeline(){
+ var P=pipeline(M),c=P.cust,b=P.build;
+ var o=header('Pipeline',monthName(P.ym)+' · '+updated());
+ o+='<div class="segc" role="group" aria-label="Track"><button data-act="track" data-v="cust" aria-pressed="'+(UI.track==='cust')+'">Customers <em>'+c.closed.length+'</em></button><button data-act="track" data-v="build" aria-pressed="'+(UI.track==='build')+'">Builders <em>'+b.partners.length+'</em></button></div>';
+ var nd=noData();if(nd)return o+nd;
+ if(UI.track==='build'){
+  o+='<div class="cols" style="--n:2">'+
+   col('Warming Partner',b.warming.length,'presented the business',b.warming.length?capList('wp',b.warming,function(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY))}):'')+
+   col('Partner this month',b.partners.length,'joined in '+MONL[+P.ym.slice(5,7)-1],b.partners.length?b.partners.map(function(x){return mini(x.p,'Joined '+fmtD(x.date,TODAY),'')}).join(''):'')+'</div>';
+  if(P.incomplete)o+='<p class="note">Stage history starts Dec 17, 2026, so earlier partners this month may be missing.</p>';
+  return o}
+ var newBody=c.newNames.length?capList('new',c.newNames,function(p){return mini(p,'Added '+fmtD(pd(p.added),TODAY)+(pd(p.lastContact)?'':' · not contacted'),tone(p,TODAY))}):'<div class="empty">No new names added this month yet.</div>';
+ if(c.older.length){newBody+='<button class="linkb" data-act="older">'+(UI.showOlder?'Hide older names':'+'+c.older.length+' older names')+'</button>';
+  if(UI.showOlder)newBody+=capList('older',c.older,openMini)}
+ o+='<div class="cols" style="--n:4">'+
+  col('New',c.newNames.length,'added this month',newBody)+
+  col('Talking',c.talking.length,'Relationship',c.talking.length?capList('talk',c.talking,openMini):'')+
+  col('Presented',c.presented.length,'Prospect and Closing',c.presented.length?capList('pres',c.presented,function(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),true)}):'')+
+  col('Closed this month',c.closed.length,'',(c.closed.length?c.closed.map(function(x){return mini(x.p,(x.via==='order'?'First order ':'Closed ')+fmtD(x.date,TODAY)+(x.to?' · '+x.to:''),'ok')}).join(''):'<div class="empty">No closes yet this month.</div>')+
+   (P.incomplete?'<p class="note">Stage history starts Dec 17, 2026, so earlier closes this month may be missing.</p>':''))+'</div>';
+ return o}
+
+/* ---------- Customers ---------- */
+var CGS=[['due','Due to reorder'],['slipping','Slipping'],['lapsed','Lapsed'],['active','Active'],['vip','VIP'],['none','No order date']];
+function cgNote(g,c){return {due:'Reorder date within '+c.dueWindow+' days of today, either side.',slipping:'Reorder date passed '+(c.dueWindow+1)+' to '+c.lapsedDays+' days ago.',
+ lapsed:'Reorder date passed more than '+c.lapsedDays+' days ago.',active:'Still stocked: reorder date more than '+c.dueWindow+' days ahead.',
+ vip:c.vipOrders+' or more orders, or '+fmtRp(c.vipAmount)+' or more, in the last 365 days. Highest spend first.',none:'Customers with no order logged at all. Log their last order so reorders show up.'}[g]}
+function renderCustomers(){
+ var L=customers(M),G=customerGroups(L),c=M.cfg;
+ var o=header('Customers',plural(L.length,'customer')+' · '+updated(),'<button class="pillb" data-act="order">'+ic('plus',16)+'Order</button>');
+ var nd=noData();if(nd)return o+nd;
+ o+='<div class="chips scroll" role="group" aria-label="Group" style="margin-top:12px">'+CGS.map(function(g){return '<button class="tc" data-act="cg" data-v="'+g[0]+'" aria-pressed="'+(UI.cg===g[0])+'">'+g[1]+' <em>'+G[g[0]].length+'</em></button>'}).join('')+'</div>';
+ o+='<p class="note">'+h(cgNote(UI.cg,c))+'</p>';
+ var arr=G[UI.cg]||[];
+ if(!arr.length)return o+'<div style="margin-top:12px">'+emptyCard('No one here right now.',UI.cg==='due'?'No reorders due this week.':'')+'</div>';
+ return o+'<div class="wide-2" style="margin-top:12px">'+capList('c-'+UI.cg,arr,crow)+'</div>'}
+function dueTxt(x){var W=M.cfg.dueWindow;if(!x.due)return ['No order date',''];
+ if(x.rel>0)return ['Reorder '+fmtD(x.due,TODAY)+' (in '+plural(x.rel,'day')+')',x.rel<=W?'warn':'ok'];
+ if(x.rel===0)return ['Reorder due today','warn'];
+ return ['Reorder was due '+fmtD(x.due,TODAY)+' ('+plural(-x.rel,'day')+' late)',-x.rel<=W?'warn':'crit']}
+function crow(x){var p=x.p,d=dueTxt(x);
+ return '<div class="crow"><button class="pc-main" data-act="person" data-id="'+h(p.id)+'"><div class="pc-top"><b>'+h(nameOf(p))+'</b>'+(x.vip?'<span class="chip vip">VIP</span>':'')+stChip(p.stage)+'</div>'+
+  '<div class="meta">'+(x.last?'Last order '+fmtD(x.last,TODAY)+' · '+plural(x.count,'order')+(x.total?' · '+fmtRp(x.total):''):'No orders logged')+'</div>'+
+  '<div class="due why '+d[1]+'">'+h(d[0])+'</div></button><button class="ab" data-act="order" data-id="'+h(p.id)+'">'+ic('plus',15)+'Log order</button></div>'}
+
+/* ---------- Scoreboard ---------- */
+function metric(label,n,goal,extra){
+ var pc=goal>0?Math.min(100,Math.round(n/goal*100)):0;
+ return '<div class="card metric"><b>'+n+(goal>0?'<small> / '+goal+'</small>':'')+'</b><span>'+h(label)+(extra?' · '+h(extra):'')+'</span>'+(goal>0?'<div class="bar"><i class="'+(n>=goal?'ok':'')+'" style="width:'+pc+'%"></i></div>':'')+'</div>'}
+function renderScore(){
+ var cur=TODAY.slice(0,7);if(!UI.ym||UI.ym>cur)UI.ym=cur;
+ var s=scoreboard(M,UI.ym),C=2*Math.PI*60,f=s.closeTarget>0?Math.min(1,s.closeCount/s.closeTarget):0;
+ var o=header('Scoreboard',updated(),'<button class="ib" data-act="settings" aria-label="Settings">'+ic('gear',20)+'</button>');
+ o+='<div class="mnav"><button class="ib" data-act="ym" data-v="-1" aria-label="Previous month">'+ic('left',18)+'</button><b>'+monthName(UI.ym)+'</b><button class="ib" data-act="ym" data-v="1" aria-label="Next month"'+(UI.ym>=cur?' disabled':'')+'>'+ic('right',18)+'</button></div>';
+ var nd=noData();if(nd)return o+nd;
+ var left='';if(UI.ym===cur){var y=+cur.slice(0,4),m=+cur.slice(5,7),dim=new Date(Date.UTC(y,m,0)).getUTCDate(),dl=dim-(+TODAY.slice(8,10));left=dl>0?plural(dl,'day')+' left this month.':'Last day of the month.'}
+ var need=Math.max(0,s.closeTarget-s.closeCount);
+ o+='<div class="sgrid"><div class="card ringcard"><div class="ring"><svg viewBox="0 0 140 140"><circle class="bgc" cx="70" cy="70" r="60" fill="none" stroke-width="12"/><circle class="fgc" cx="70" cy="70" r="60" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(2)+'"/></svg>'+
+  '<div class="lab"><b>'+s.closeCount+'</b><span>of '+s.closeTarget+' closes</span></div></div><div><h2>'+(need?need+' more to hit your target':'Target hit')+'</h2><p>'+h(left)+(left?' ':'')+'Closes are people who became a customer or partner, or placed their first order.</p></div></div>'+
+  metric('chats logged',s.chats,s.chatsGoal)+metric('presentations',s.presentations,s.presentationsGoal)+metric('new names',s.newNames,s.newNamesGoal)+metric('builders',s.builders,s.builderTarget)+
+  '<div class="card metric"><b>'+s.orders+'</b><span>orders</span></div><div class="card metric"><b>'+h(fmtRp(s.revenue))+'</b><span>revenue</span></div><div class="card metric"><b>'+Math.round(s.gv)+'</b><span>GV</span></div></div>';
+ o+='<div class="sec"><h2>Stage moves</h2></div><div class="card conv"><div><span>New to Talking</span><b>'+s.conv.newTalk+'</b></div><div><span>Talking to Presented</span><b>'+s.conv.talkPres+'</b></div><div><span>Presented to Closed</span><b>'+s.conv.presClosed+'</b></div><div><span>Said no</span><b>'+s.conv.saidNo+'</b></div></div>';
+ o+='<div class="sec"><h2>Closes by source</h2><span>Tap a name to set where they came from</span></div><div class="card">'+(s.bySource.length?s.bySource.map(function(g){
+  return '<div class="srcg"><h3>'+h(g.source)+' <em>'+g.list.length+'</em></h3><div class="chips">'+g.list.map(function(x){return '<button class="tc" data-act="source" data-id="'+h(x.id)+'">'+h(nameOf(x.p))+'</button>'}).join('')+'</div></div>'}).join(''):'<div class="empty" style="padding:8px">No closes in this month.</div>')+'</div>';
+ if(s.incomplete)o+='<p class="note">Stage history starts Dec 17, 2026, so presentations, builders, stage moves and closes before that date are missing.</p>';
+ return o}
+
+/* ---------- sheets ---------- */
+var SH=null;
+function openSheet(kind,st){
+ closeSheet();
+ var bg=document.createElement('div');bg.className='sheet-bg';bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"></div>';
+ bg.addEventListener('click',function(e){if(e.target===bg)closeSheet()});
+ document.body.appendChild(bg);document.body.style.overflow='hidden';
+ SH={kind:kind,st:st||{},el:bg};drawSheet();
+ var f=bg.querySelector('[autofocus]')||bg.querySelector('h2');if(f){if(f.tagName==='H2')f.tabIndex=-1;try{f.focus({preventScroll:true})}catch(e){}}}
+function drawSheet(){
+ if(!SH)return;var html=SHEETS[SH.kind](SH.st);if(html==null){closeSheet();return}
+ var box=SH.el.firstChild,top=box.scrollTop;
+ box.innerHTML='<div class="grab" aria-hidden="true"></div><button class="ib x" data-act="close" aria-label="Close">'+ic('x',18)+'</button>'+html;box.scrollTop=top}
+function closeSheet(){if(SH&&SH.el)SH.el.remove();SH=null;document.body.style.overflow=''}
+function fld(label,body){return '<div class="fld"><div class="lbl">'+h(label)+'</div>'+body+'</div>'}
+function chipBtn(f,v,label,on,cls){return '<button class="tc '+(cls||'')+'" data-act="ds" data-f="'+f+'" data-v="'+h(v)+'" aria-pressed="'+!!on+'">'+h(label)+'</button>'}
+
+var SHEETS={};
+SHEETS.done=function(st){
+ var p=person(st.id);if(!p)return null;var ups=UP[p.stage]||[];
+ var o='<h2 id="shT">Done with '+h(nameOf(p))+'</h2><p class="lead">'+h(p.stage||'No stage')+' · '+h(nextLine(p,TODAY))+'</p>';
+ o+=fld('What happened','<div class="chips">'+OUTC.map(function(r){return chipBtn('result',r,r,st.result===r,r==='Not now'?'danger':'')}).join('')+'</div>');
+ if((st.result==='Said yes'||st.result==='Presented')&&ups.length)o+=fld('Move them up?','<div class="chips">'+chipBtn('move','','Stay in '+p.stage,!st.move)+ups.map(function(u){return chipBtn('move',u,'Move to '+u,st.move===u)}).join('')+'</div>');
+ if(st.result==='Not now'){
+  o+=fld('Why not now?','<div class="chips">'+REASONS.map(function(r){return chipBtn('reason',r,r.charAt(0).toUpperCase()+r.slice(1),st.reason===r)}).join('')+'</div><p class="note">They move to Not now and come back on Today in 3 months.</p>')}
+ o+=fld('Note (optional)','<textarea class="inp" data-k="note" rows="2" placeholder="What did they say?">'+h(st.note||'')+'</textarea>');
+ if(st.result!=='Not now'){
+  var dflt=defaultNext(p);
+  o+=fld('Next step','<input class="inp" data-k="next" value="'+h(st.next||'')+'" placeholder="e.g. Send the TRME video" autocomplete="off">');
+  o+=fld('When','<div class="chips">'+WHEN.map(function(w){var d=addD(TODAY,w[0]);return chipBtn('nd',d,w[1],st.nd===d)}).join('')+'</div><input class="inp" type="date" data-k="nd" value="'+h(st.nd||'')+'" aria-label="Pick a date" style="margin-top:10px">'+
+   '<p class="note">'+(st.nd?'Next contact '+h(longDate(st.nd))+'.':'No date picked: next contact '+h(fmtD(dflt,TODAY))+'.')+'</p>')}
+ if(st.result==='Ordered')o+='<p class="note">After saving, the order form opens.</p>';
+ return o+'<button class="btn" data-act="doneSave">'+(st.result==='Ordered'?'Save and log the order':'Save')+'</button>'};
+function defaultNext(p){var nd=pd(p.nextDate);return nd&&nd>TODAY?nd:addD(TODAY,CAD[p.stage]||14)}
+
+SHEETS.person=function(st){
+ var p=person(st.id);if(!p)return null;
+ var ups=UP[p.stage]||[],full=String(p.name||'').trim(),O=M.orders[String(p.id)]||[];
+ var o='<h2 id="shT">'+h(nameOf(p))+'</h2><p class="lead">'+(full&&full!==nameOf(p)?h(full)+' · ':'')+stChip(p.stage)+(String(p.hot)==='1'?' <span class="chip vip">Hot</span>':'')+'</p>';
+ o+='<div class="pc-acts" style="margin-top:14px">'+contactBtns(p)+'<button class="ab done" data-act="done" data-id="'+h(p.id)+'">'+ic('check',16)+'Done</button></div>';
+ o+=fld('Next step','<input class="inp" data-k="next" value="'+h(st.next)+'" placeholder="What is the next step?" autocomplete="off">')+
+  '<div class="row2" style="margin-top:10px"><input class="inp" type="date" data-k="nd" value="'+h(st.nd)+'" aria-label="Next date"><button class="btn alt" style="margin:0;min-height:48px" data-act="pnext">Save next step</button></div>'+
+  '<p class="note why '+tone(p,TODAY)+'">'+h(nextLine(p,TODAY))+'</p>';
+ o+='<div class="fld"><button class="tog" data-act="pflag" data-f="hot" aria-pressed="'+(String(p.hot)==='1')+'"><span>Hot</span><i></i></button><button class="tog" data-act="pflag" data-f="waiting" aria-pressed="'+(String(p.waiting)==='1')+'"><span>Waiting on them (hide from Today until the next date)</span><i></i></button></div>';
+ var mv=ups.map(function(u){return '<button class="btn" data-act="pmove" data-v="'+h(u)+'">Move to '+h(u)+'</button>'}).join('');
+ if(p.stage!=='Not Now')mv+='<button class="btn danger" data-act="pnoask">Not now</button>';
+ o+=fld('Stage',(mv?'<div class="btns">'+mv+'</div>':'<p class="note">No next stage from here.</p>')+
+  (st.no?'<div class="chips" style="margin-top:12px">'+REASONS.map(function(r){return '<button class="tc" data-act="pno" data-v="'+r+'">'+h(r.charAt(0).toUpperCase()+r.slice(1))+'</button>'}).join('')+'</div><p class="note">Pick why. They move to Not now and come back in 3 months.</p>':''));
+ o+='<div class="btns"><button class="btn alt" data-act="order" data-id="'+h(p.id)+'">'+ic('plus',16)+'Log an order</button></div>';
+ var srcs=M.cfg.sourceList.slice();if(p.source&&srcs.indexOf(p.source)<0)srcs.push(p.source);
+ o+=fld('Source','<div class="chips">'+srcs.map(function(s){return '<button class="tc" data-act="psrc" data-v="'+h(s)+'" aria-pressed="'+(p.source===s)+'">'+h(s)+'</button>'}).join('')+'</div>');
+ var F=[['Phone',p.phone],['Instagram',igN(p.ig)?'@'+igN(p.ig):''],['Market',p.market],['Tags',p.tags],['Sponsor',p.sponsor],['Last contact',fmtD(pd(p.lastContact),TODAY)],
+  ['Last order',fmtD(pd(p.lastOrder),TODAY)],['Added',fmtD(pd(p.added),TODAY)],['TRME start',fmtD(pd(p.trmeStart),TODAY)],['Birthday',p.birthday],['Email',p.email],['Exposures',p.exposures],
+  ['Not now reason',p.noReason],['Source',p.source],['Verify',p.verify],['Notes',p.notes]].filter(function(x){return String(x[1]||'').trim()});
+ o+=fld('Details',F.length?'<dl class="kv">'+F.map(function(x){return '<dt>'+h(x[0])+'</dt><dd>'+h(x[1])+'</dd>'}).join('')+'</dl>':'<p class="note">No details yet.</p>');
+ var T=M.touch.filter(function(t){return t.pid===String(p.id)}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.i-a.i}).slice(0,5);
+ o+=fld('Last contacts',T.length?T.map(function(t){return '<div class="tl"><small>'+h(fmtD(t.date,TODAY)||'No date')+'</small> · '+h([t.type,t.result,t.method].filter(Boolean).join(', ')||'Contact')+(t.note?'<br>'+h(t.note):'')+'</div>'}).join(''):'<p class="note">No contacts logged yet.</p>');
+ o+=fld('Orders',O.length?O.slice(0,12).map(function(x){return '<div class="tl"><small>'+h(fmtD(x.date,TODAY)||'No date')+'</small> · '+h(x.product||(x.src==='seed'?'Order (from last order date)':'Order'))+(Number(x.qty)>1?' x'+h(x.qty):'')+(x.amount?' · '+h(fmtRp(x.amount)):'')+'</div>'}).join('')+(O.length>12?'<p class="note">'+(O.length-12)+' older orders not shown.</p>':''):'<p class="note">No orders logged.</p>');
+ return o};
+
+SHEETS.order=function(st){
+ var p=st.id?person(st.id):null,o='<h2 id="shT">Log an order</h2>';
+ if(!p){o+=fld('Who ordered','<input class="inp" data-k="q" value="'+h(st.q||'')+'" placeholder="Search name, phone or Instagram" autocomplete="off" autofocus><div id="ores" style="margin-top:6px">'+pickRes(st.q)+'</div>');return o}
+ var closed=['Customer','TRME Active','Partner','Warming Partner'].indexOf(p.stage)>-1;
+ if(st.mark==null)st.mark=!closed;
+ o+=fld('Who ordered','<div class="picked"><span>'+h(nameOf(p))+' '+stChip(p.stage)+'</span>'+(st.global?'<button class="linkb" data-act="ochange">Change</button>':'')+'</div>');
+ o+='<div class="row2">'+fld('Date','<input class="inp" type="date" data-k="date" value="'+h(st.date)+'">')+fld('Quantity','<input class="inp" data-k="qty" inputmode="numeric" value="'+h(st.qty)+'">')+'</div>';
+ var prods=pastProducts();
+ o+=fld('Product','<input class="inp" data-k="product" list="prodlist" value="'+h(st.product||'')+'" placeholder="e.g. ageLOC TRME kit" autocomplete="off"><datalist id="prodlist">'+prods.map(function(x){return '<option value="'+h(x)+'">'}).join('')+'</datalist>'+
+  (prods.length?'<div class="chips" style="margin-top:8px">'+prods.slice(0,5).map(function(x){return chipBtn('product',x,x,st.product===x)}).join('')+'</div>':''));
+ o+=fld('Amount (optional)','<input class="inp" data-k="amount" inputmode="numeric" value="'+h(st.amount||'')+'" placeholder="Rp 0"><p class="note" id="amtv">'+(num(st.amount)?h(fmtRp(num(st.amount))):'Leave empty if you do not know.')+'</p>');
+ o+=fld('Note (optional)','<textarea class="inp" data-k="note" rows="2">'+h(st.note||'')+'</textarea>');
+ if(!closed)o+='<div class="fld"><button class="tog" data-act="otog" aria-pressed="'+!!st.mark+'"><span>Also mark as Customer</span><i></i></button></div>';
+ return o+'<button class="btn" data-act="oSave">Save order</button>'};
+function pickRes(q){var L=search(M?M.people:[],q,20);if(!String(q||'').trim())return '<p class="note">Type a name to find who ordered.</p>';if(!L.length)return '<p class="note">No one matches. Check the spelling.</p>';
+ return L.map(function(p){return '<button class="res" data-act="opick" data-id="'+h(p.id)+'"><b>'+h(nameOf(p))+'</b><small>'+h([p.stage,p.phone,igN(p.ig)?'@'+igN(p.ig):''].filter(Boolean).join(' · '))+'</small></button>'}).join('')}
+function pastProducts(){var c={};Object.keys(M.orders).forEach(function(k){M.orders[k].forEach(function(o){var s=o.product.trim();if(s)c[s]=(c[s]||0)+1})});return Object.keys(c).sort(function(a,b){return c[b]-c[a]||a.localeCompare(b)}).slice(0,30)}
+
+SHEETS.search=function(st){return '<h2 id="shT">Find a person</h2>'+fld('Name, nickname, phone or Instagram','<input class="inp" data-k="q" value="'+h(st.q||'')+'" placeholder="Start typing" autocomplete="off" autofocus>')+'<div id="sres" style="margin-top:8px">'+searchRes(st.q)+'</div>'};
+function searchRes(q){if(!String(q||'').trim())return '';var L=search(M?M.people:[],q,40);if(!L.length)return '<p class="note">No one matches.</p>';
+ return L.map(function(p){return '<button class="res" data-act="person" data-id="'+h(p.id)+'"><b>'+h(nameOf(p))+'</b><small>'+h([p.stage,p.phone,igN(p.ig)?'@'+igN(p.ig):''].filter(Boolean).join(' · '))+'</small></button>'}).join('')}
+
+SHEETS.source=function(st){var p=person(st.id);if(!p)return null;var srcs=M.cfg.sourceList;
+ return '<h2 id="shT">Where did '+h(nameOf(p))+' come from?</h2><p class="lead">Now: '+h(p.source||'Not set')+'</p><div class="chips" style="margin-top:16px">'+srcs.map(function(s){return '<button class="tc" data-act="ssrc" data-v="'+h(s)+'" aria-pressed="'+(p.source===s)+'">'+h(s)+'</button>'}).join('')+'</div>'+
+  (p.source?'<button class="btn alt" data-act="ssrc" data-v="">Clear source</button>':'')};
+
+var CFGF=[['closeTarget','Closes target'],['builderTarget','Builders target'],['chatsGoal','Chats goal'],['presentationsGoal','Presentations goal'],['newNamesGoal','New names goal'],['powerHour','Power hour size'],
+ ['vipOrders','VIP: orders in a year'],['vipAmount','VIP: spend in a year (Rp)'],['dueWindow','Reorder window (days)'],['lapsedDays','Lapsed after (days)']];
+SHEETS.settings=function(st){
+ var o='<h2 id="shT">Settings</h2>';
+ o+='<h3 style="margin-top:16px">Targets and goals</h3><div class="row2">'+CFGF.map(function(f){return fld(f[1],'<input class="inp" data-k="c_'+f[0]+'" inputmode="numeric" value="'+h(st['c_'+f[0]])+'">')}).join('')+'</div>';
+ o+=fld('Sources (comma between them)','<textarea class="inp" data-k="sources" rows="2">'+h(st.sources)+'</textarea>');
+ o+='<button class="btn" data-act="cfgSave"'+(st.busy==='cfg'?' disabled':'')+'>'+(st.busy==='cfg'?'Saving...':'Save targets')+'</button>'+(st.cfgMsg?'<p class="msg '+st.cfgOk+'">'+h(st.cfgMsg)+'</p>':'');
+ o+='<div class="divider"></div><h3 style="margin-top:14px">Connection</h3><p class="note" style="margin-left:0">The same Apps Script link and secret code as HQ and Library.</p>';
+ o+=fld('Apps Script link (ends in /exec)','<input class="inp" type="url" data-k="url" value="'+h(st.url)+'" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" autocapitalize="off" spellcheck="false">');
+ o+=fld('Secret code','<input class="inp" type="password" data-k="token" value="'+h(st.token)+'" autocomplete="off" autocapitalize="off" spellcheck="false">');
+ o+='<div class="btns"><button class="btn alt" data-act="ctest"'+(st.busy==='test'?' disabled':'')+'>'+(st.busy==='test'?'Testing...':'Test')+'</button><button class="btn" data-act="csave">Save connection</button></div>'+(st.conMsg?'<p class="msg '+st.conOk+'">'+h(st.conMsg)+'</p>':'');
+ o+='<div class="divider"></div><h3 style="margin-top:14px">Setup</h3><ol class="setup"><li>In your Apps Script project, paste apps-script/crm-paste.txt over the whole crm file and save.</li><li>Deploy > Manage deployments > Edit > Version: New version > Deploy.</li><li>Press Check Apps Script below. It should say Up to date.</li></ol>';
+ o+='<button class="btn alt" data-act="ping"'+(st.busy==='ping'?' disabled':'')+'>'+(st.busy==='ping'?'Checking...':'Check Apps Script')+'</button>'+(st.pingMsg?'<p class="msg '+st.pingOk+'">'+h(st.pingMsg)+'</p>':'');
+ if(Q.length)o+='<div class="divider"></div><h3 style="margin-top:14px">Waiting changes</h3><p class="note" style="margin-left:0">'+plural(Q.length,'change')+' on this device not in the Sheet yet'+(Q.some(function(x){return x.block})?': '+h(Q.filter(function(x){return x.block})[0].block):'.')+'</p><div class="btns"><button class="btn alt" data-act="qretry">Try again</button><button class="btn danger" data-act="qdiscard">Discard them</button></div>';
+ return o+'<p class="note" style="margin-top:22px;text-align:center">CRM v1</p>'};
+function syncSt(){if(!SH)return;var p=person(SH.st.id);if(p){SH.st.next=String(p.nextAction||'');SH.st.nd=pd(p.nextDate)}}
+function settingsState(){var c=M.cfg,st={url:CFG.url,token:CFG.token,sources:c.sourceList.join(', ')};CFGF.forEach(function(f){st['c_'+f[0]]=String(c[f[0]])});return st}
+
+/* ---------- actions ---------- */
+function send(b,label){enqueue(b,label);render()}
+var ACT={
+ tab:function(a){UI.tab=a.getAttribute('data-v');UI.showAll=false;saveUI();render();window.scrollTo(0,0)},
+ refresh:function(){refresh()},
+ search:function(){openSheet('search',{q:''})},
+ settings:function(){openSheet('settings',settingsState())},
+ close:function(){closeSheet()},
+ person:function(a){var id=pid(a),p=person(id);if(!p){toast('That person is not in your list any more. Refresh to update.');return}openSheet('person',{id:id,next:String(p.nextAction||''),nd:pd(p.nextDate)})},
+ done:function(a){var p=person(pid(a));if(!p)return;openSheet('done',{id:String(p.id),result:'',note:'',next:String(p.nextAction||''),nd:'',move:'',reason:''})},
+ order:function(a){var id=pid(a);openSheet('order',{id:id,global:!id,q:'',date:TODAY,product:'',qty:'1',amount:'',note:''})},
+ showall:function(){UI.showAll=!UI.showAll;render()},
+ older:function(){UI.showOlder=!UI.showOlder;render()},
+ colall:function(a){var k=a.getAttribute('data-v');UI.colAll[k]=!UI.colAll[k];render()},
+ track:function(a){UI.track=a.getAttribute('data-v');saveUI();render()},
+ cg:function(a){UI.cg=a.getAttribute('data-v');saveUI();render()},
+ ym:function(a){var cur=TODAY.slice(0,7),n=monthShift(UI.ym||cur,+a.getAttribute('data-v'));if(n>cur)return;UI.ym=n;render()},
+ source:function(a){openSheet('source',{id:pid(a)})},
+ ds:function(a){var f=a.getAttribute('data-f'),v=a.getAttribute('data-v');SH.st[f]=(SH.st[f]===v&&f!=='move')?'':v;drawSheet()},
+ doneSave:function(){
+  var st=SH.st,p=person(st.id);if(!p)return closeSheet();
+  if(!st.result){toast('Pick what happened first.');return}
+  var nm=nameOf(p),touch={type:'chat',result:st.result,note:String(st.note||'').trim(),method:UI.method[st.id]||''};
+  if(st.result==='Not now'){
+   if(!st.reason){toast('Pick why it is not now.');return}
+   closeSheet();
+   enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:{lastContact:TODAY},touch:touch},'Contact saved');
+   send({action:'no',personId:st.id,from:String(person(st.id).stage||''),reason:st.reason},nm+' moved to Not now');return}
+  var nd=st.nd&&pd(st.nd)?pd(st.nd):defaultNext(p);
+  enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:{lastContact:TODAY,nextDate:nd,nextAction:String(st.next||'').trim()},touch:touch},'Saved. Next contact '+fmtD(nd,TODAY));
+  if(st.move&&(st.result==='Said yes'||st.result==='Presented'))enqueue({action:'move',personId:st.id,from:String(p.stage||''),toStage:st.move},nm+' moved to '+st.move);
+  if(st.result==='Ordered'){render();openSheet('order',{id:st.id,global:false,q:'',date:TODAY,product:'',qty:'1',amount:'',note:''});return}
+  closeSheet();render()},
+ pnext:function(){var st=SH.st,p=person(st.id);if(!p)return;var nd=String(st.nd||'');if(nd&&!pd(nd)){toast('That date does not look right.');return}
+  send({action:'move',op:'set',from:'__op__',personId:st.id,set:{nextAction:String(st.next||'').trim(),nextDate:pd(nd)}},'Next step saved');drawSheet()},
+ pflag:function(a){var st=SH.st,p=person(st.id),f=a.getAttribute('data-f');if(!p)return;var on=String(p[f])==='1',set={};set[f]=on?'':'1';
+  send({action:'move',op:'set',from:'__op__',personId:st.id,set:set},(f==='hot'?'Hot ':'Waiting ')+(on?'off':'on'));drawSheet()},
+ pmove:function(a){var p=person(SH.st.id),to=a.getAttribute('data-v');if(!p)return;send({action:'move',personId:String(p.id),from:String(p.stage||''),toStage:to},nameOf(p)+' moved to '+to);syncSt();drawSheet()},
+ pnoask:function(){SH.st.no=!SH.st.no;drawSheet()},
+ pno:function(a){var p=person(SH.st.id);if(!p)return;SH.st.no=false;send({action:'no',personId:String(p.id),from:String(p.stage||''),reason:a.getAttribute('data-v')},nameOf(p)+' moved to Not now');syncSt();drawSheet()},
+ psrc:function(a){var p=person(SH.st.id),v=a.getAttribute('data-v');if(!p)return;if(p.source===v)v='';send({action:'move',op:'set',from:'__op__',personId:String(p.id),set:{source:v}},v?'Source set to '+v:'Source cleared');drawSheet()},
+ ssrc:function(a){var p=person(SH.st.id),v=a.getAttribute('data-v');if(!p)return;closeSheet();send({action:'move',op:'set',from:'__op__',personId:String(p.id),set:{source:v}},v?nameOf(p)+': '+v:'Source cleared')},
+ opick:function(a){SH.st.id=pid(a);SH.st.mark=null;drawSheet()},
+ ochange:function(){SH.st.id='';SH.st.mark=null;drawSheet()},
+ otog:function(){SH.st.mark=!SH.st.mark;drawSheet()},
+ oSave:function(){
+  var st=SH.st,p=person(st.id);if(!p){toast('Pick who ordered first.');return}
+  var d=pd(st.date);if(!d){toast('Pick the order date.');return}
+  var q=Math.round(num(st.qty));if(!(q>=1)){toast('Quantity should be 1 or more.');return}
+  var amt=num(st.amount);
+  var b={action:'move',op:'order',from:'__op__',personId:String(p.id),oid:'crm'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:d,product:String(st.product||'').trim(),qty:String(q),days:'',gv:'',amount:amt?String(Math.round(amt)):'',note:String(st.note||'').trim(),markCustomer:!!st.mark};
+  closeSheet();send(b,'Order saved for '+nameOf(p))},
+ cfgSave:function(){
+  var st=SH.st,c={},bad='';
+  CFGF.forEach(function(f){var v=String(st['c_'+f[0]]||'').trim(),n=num(v);if(!/^[\d.,\s]+$/.test(v)||(n<1&&f[0]!=='builderTarget'))bad=bad||f[1];c[f[0]]=Math.round(n)});
+  if(bad){st.cfgMsg=bad+' needs a number'+(bad==='Builders target'?'':' of 1 or more')+'.';st.cfgOk='bad';drawSheet();return}
+  c.sourceList=String(st.sources||'').split(/[,\n]/).map(function(s){return s.trim()}).filter(Boolean);
+  if(!c.sourceList.length){st.cfgMsg='Add at least one source.';st.cfgOk='bad';drawSheet();return}
+  st.busy='cfg';st.cfgMsg='';drawSheet();
+  saveCfgTab(c).then(function(){st.busy='';st.cfgMsg='Saved to the Sheet.';st.cfgOk='ok';onData();if(SH&&SH.st===st)drawSheet()},function(e){st.busy='';st.cfgMsg='Not saved: '+why(e);st.cfgOk='bad';if(SH&&SH.st===st)drawSheet()})},
+ ctest:function(){
+  var st=SH.st,c={url:String(st.url||'').trim(),token:String(st.token||'').trim()};
+  if(!/^https?:\/\//.test(c.url)||!c.token){st.conMsg='Fill in both: the Apps Script link and the secret code.';st.conOk='bad';drawSheet();return}
+  st.busy='test';st.conMsg='';drawSheet();
+  getTabs(['people'],c).then(function(t){var p=t.people;if(!p||!Array.isArray(p.rows))throw new Error(p&&p.error?p.error:'norows');
+   st.conMsg='Connected. '+p.rows.filter(isLive).length+' people found.';st.conOk='ok'},function(e){st.conMsg=why(e);st.conOk='bad'}).then(function(){st.busy='';if(SH&&SH.st===st)drawSheet()})},
+ csave:function(){
+  var st=SH.st,u=String(st.url||'').trim(),t=String(st.token||'').trim();
+  if(!/^https?:\/\//.test(u)||!t){st.conMsg='Fill in both: the Apps Script link and the secret code.';st.conOk='bad';drawSheet();return}
+  var changed=u!==CFG.url||t!==CFG.token;cfgSave(u,t);
+  if(changed){D.err='';D.base=null;D.at=0;lsSet(K.cache,null)}
+  st.conMsg='Saved. Reading your Sheet...';st.conOk='ok';drawSheet();
+  refresh(true).then(function(){if(SH&&SH.st===st){st.conMsg=D.err?D.err:'Saved and read '+M.people.length+' people.';st.conOk=D.err?'bad':'ok';drawSheet()}})},
+ ping:function(){
+  var st=SH.st;if(!connected()){st.pingMsg=why(new Error('nosync'));st.pingOk='bad';drawSheet();return}
+  st.busy='ping';st.pingMsg='';drawSheet();
+  pingScript(M.people[0]?String(M.people[0].id):'x').then(function(r){st.pingMsg=r==='ok'?'Up to date. The CRM app can save to your Sheet.':'Needs the CRM update. Follow the 3 steps above.';st.pingOk=r==='ok'?'ok':'bad';if(r==='ok'&&Q.some(function(x){return x.block}))retryBlocked()},
+   function(e){st.pingMsg=why(e);st.pingOk='bad'}).then(function(){st.busy='';if(SH&&SH.st===st)drawSheet()})},
+ qretry:function(){retryBlocked();render()},
+ qdiscard:function(){if(!confirm('Discard '+plural(Q.length,'change')+' that are not in the Sheet yet?'))return;discardQueue();toast('Waiting changes discarded.');if(SH&&SH.kind==='settings')drawSheet()}
+};
+document.addEventListener('click',function(e){
+ var m=e.target.closest('a[data-m]');if(m){UI.method[pid(m)]=m.getAttribute('data-m');return}
+ var a=e.target.closest('[data-act]');if(!a||a.disabled)return;
+ var f=ACT[a.getAttribute('data-act')];if(!f)return;
+ if(a.tagName==='A')return;
+ e.preventDefault();
+ try{f(a,e)}catch(err){console.error(err);toast('Something went wrong on this screen: '+String(err&&err.message||err).slice(0,120))}});
+document.addEventListener('input',function(e){
+ var el=e.target;if(!SH||!SH.el.contains(el))return;var k=el.getAttribute('data-k');if(!k)return;
+ SH.st[k]=el.value;
+ if(k==='q'&&SH.kind==='search'){var r=document.getElementById('sres');if(r)r.innerHTML=searchRes(el.value)}
+ else if(k==='q'&&SH.kind==='order'){var o=document.getElementById('ores');if(o)o.innerHTML=pickRes(el.value)}
+ else if(k==='amount'){var v=document.getElementById('amtv');if(v)v.textContent=num(el.value)?fmtRp(num(el.value)):'Leave empty if you do not know.'}
+ else if(k==='nd'&&SH.kind==='done'){drawSheet()}});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&SH)closeSheet()});
+document.addEventListener('visibilitychange',function(){if(document.hidden)return;var t=todayIn();if(t!==TODAY||Date.now()-D.at>5*60000){if(connected())refresh(true);else onData()}});
+window.addEventListener('error',function(e){toast('Something went wrong: '+String(e.message||'').slice(0,120))});
+
+/* ---------- start ---------- */
+cfgLoad();rebuild();render();
+if(!connected())openSheet('settings',settingsState());else refresh(true);
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(function(){});

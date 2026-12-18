@@ -1,0 +1,288 @@
+/* CRM pure logic: dates, the power hour list, the pipeline, customer groups and the scoreboard.
+   No page or Sheet access here, so the same file runs in Safari and in node (tests/logic.test.js).
+   The stage rules mirror crm.gs (CRM_UP, CRM_CAD, crmApply_) so the app and the Apps Script agree. */
+'use strict';
+var STAGES=['Namelist','Relationship','Prospect','Closing','TRME Active','Customer','Warming Partner','Partner','Not Now'];
+var UP={'Namelist':['Relationship'],'Relationship':['Prospect'],'Prospect':['Closing'],'Closing':['TRME Active','Customer','Warming Partner'],'TRME Active':['Customer','Warming Partner'],'Customer':['Warming Partner'],'Warming Partner':['Partner'],'Partner':[],'Not Now':['Relationship']};
+var CAD={'Closing':7,'Prospect':14,'Warming Partner':14,'TRME Active':14,'Partner':21,'Customer':30,'Relationship':60,'Namelist':14,'Not Now':60};
+var CLOSED=['Customer','TRME Active','Partner'];
+var HOT_ST=['Closing','Warming Partner'];
+var STALL_ST=['Prospect','Closing','Warming Partner'];
+var CAD_ST=['Relationship','TRME Active'];
+var REASONS=['not interested','money','timing','other'];
+var GROUP={'Namelist':'new','Relationship':'talking','Prospect':'presented','Closing':'presented','Customer':'closed','TRME Active':'closed','Partner':'closed'};
+var HISTORY_START='2026-12-17';
+var CFG_DEF={closeTarget:10,builderTarget:2,chatsGoal:100,presentationsGoal:20,newNamesGoal:40,powerHour:15,vipOrders:3,vipAmount:5000000,
+ sources:'Instagram,WhatsApp,Referral,Quiz,Event,Tennis,Church,Other',dueWindow:7,lapsedDays:60};
+var CFG_KEYS=['closeTarget','builderTarget','chatsGoal','presentationsGoal','newNamesGoal','powerHour','vipOrders','vipAmount','dueWindow','lapsedDays','sources'];
+var MON3=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+var MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+/* ---------- dates (text yyyy-mm-dd; a Sheet date cell can come back as "Thu Nov 26 2026 00:00:00 GMT+0700 (...)") ---------- */
+function pd(v){
+ var s=String(v==null?'':v).trim(),m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+ if(m)return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);
+ m=/^(?:[A-Za-z]{3},? )?([A-Za-z]{3}) (\d{1,2}),? (\d{4})/.exec(s);
+ if(m){var i=MON3.indexOf(m[1].toLowerCase());if(i>-1)return m[3]+'-'+('0'+(i+1)).slice(-2)+'-'+('0'+m[2]).slice(-2)}
+ return ''}
+function dnum(iso){if(!iso)return null;var p=iso.split('-');return Math.floor(Date.UTC(+p[0],+p[1]-1,+p[2])/864e5)}
+function diso(n){return new Date(n*864e5).toISOString().slice(0,10)}
+function addD(iso,n){return diso(dnum(iso)+n)}
+function addM(iso,n){
+ var p=iso.split('-'),y=+p[0],mo=+p[1]-1+n,d=+p[2],ty=y+Math.floor(mo/12),tm=((mo%12)+12)%12,dim=new Date(Date.UTC(ty,tm+1,0)).getUTCDate();
+ return diso(Math.floor(Date.UTC(ty,tm,Math.min(d,dim))/864e5))}
+/* today's date in Jakarta, whatever the device's own time zone is */
+function todayIn(now){
+ var f=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now||new Date()),o={};
+ f.forEach(function(x){o[x.type]=x.value});return o.year+'-'+o.month+'-'+o.day}
+function monthShift(ym,n){var y=+ym.slice(0,4),m=+ym.slice(5,7)-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+('0'+(m+1)).slice(-2)}
+function monthName(ym){return MONL[+ym.slice(5,7)-1]+' '+ym.slice(0,4)}
+function fmtD(iso,today){if(!iso)return '';var s=MONS[+iso.slice(5,7)-1]+' '+(+iso.slice(8,10));if(today&&iso.slice(0,4)!==today.slice(0,4))s+=', '+iso.slice(0,4);return s}
+function ago(n){return n===0?'today':n===1?'yesterday':n+' days ago'}
+function plural(n,w){return n+' '+w+(n===1?'':'s')}
+
+/* ---------- people fields ---------- */
+function phoneN(v){
+ var d=String(v==null?'':v).replace(/\D/g,'');
+ if(d.length===8)return '65'+d;
+ if(d.indexOf('620')===0)return '62'+d.slice(3);
+ if(d.charAt(0)==='0')return '62'+d.slice(1);
+ if(d.charAt(0)==='8')return '62'+d;
+ return d}
+function igN(v){
+ return String(v==null?'':v).trim().replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/^instagram\.com\//i,'')
+  .replace(/[?#].*$/,'').replace(/^@+/,'').replace(/\/+$/,'').replace(/[^A-Za-z0-9._]/g,'')}
+function waUrl(p){var n=phoneN(p.phone);return n?'https://wa.me/'+n:''}
+function igUrl(p){var n=igN(p.ig);return n?'https://instagram.com/'+n:''}
+function nameOf(p){return String(p.nick||'').trim()||String(p.name||'').trim()||'No name'}
+/* amounts can come back as "1500000", "1.500.000", "Rp 1,500,000" or "1500000.0" */
+function num(v){var s=String(v==null?'':v).trim();if(!s)return 0;if(/^-?\d+(\.\d+)?$/.test(s))return parseFloat(s);var d=s.replace(/[^\d]/g,'');return d?+d:0}
+var RPF=null;
+function fmtRp(n){try{RPF=RPF||new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0,minimumFractionDigits:0});return RPF.format(Math.round(n||0)).replace(/\u00a0/g,' ')}catch(e){return 'Rp '+Math.round(n||0)}}
+function cycle(product){var s=String(product||'').toLowerCase();return /trme/.test(s)?90:/duo|reset/.test(s)?180:30}
+
+/* ---------- settings (crmcfg tab: key,value rows) ---------- */
+function cfgFrom(rows){
+ var o={};Object.keys(CFG_DEF).forEach(function(k){o[k]=CFG_DEF[k]});
+ (rows||[]).forEach(function(r){var k=String(r.key||'').trim(),v=String(r.value==null?'':r.value).trim();if(!(k in CFG_DEF)||v==='')return;
+  if(k==='sources')o[k]=v;else{var n=num(v);if(n>0||(n===0&&/^0+$/.test(v)))o[k]=n}});
+ o.sourceList=String(o.sources).split(',').map(function(s){return s.trim()}).filter(Boolean);
+ return o}
+function cfgRows(c){return CFG_KEYS.map(function(k){return {key:k,value:String(k==='sources'?(c.sourceList?c.sourceList.join(','):c.sources):c[k])}})}
+
+/* ---------- the model: live people (Merged rows dropped everywhere) plus the logs ---------- */
+function isLive(r){return !!r&&String(r.stage||'')!=='Merged'&&!!String(r.id||'').trim()}
+function model(tabs,today){
+ tabs=tabs||{};
+ var people=(tabs.people||[]).filter(isLive),byId={};
+ people.forEach(function(p){byId[String(p.id)]=p});
+ var orders={};
+ (tabs.purchases||[]).forEach(function(r,i){var pid=String(r.pid||'');if(!pid)return;
+  (orders[pid]=orders[pid]||[]).push({id:String(r.id||''),pid:pid,date:pd(r.date),product:String(r.product||''),qty:String(r.qty||''),days:String(r.days||''),gv:num(r.gv),amount:num(r.amount),note:String(r.note||''),src:String(r.src||''),i:i})});
+ Object.keys(orders).forEach(function(k){orders[k].sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.i-a.i})});
+ var touch=(tabs.touchlog||[]).map(function(r,i){return {id:String(r.id||''),pid:String(r.pid||''),date:pd(r.date),type:String(r.type||''),result:String(r.result||''),note:String(r.note||''),method:String(r.method||''),i:i}});
+ var log=(tabs.stagelog||[]).map(function(r,i){return {date:pd(r.date),pid:String(r.personId||''),name:String(r.name||''),from:String(r.from||''),to:String(r.to||''),reason:String(r.reason||''),via:String(r.via||''),i:i}}).filter(function(x){return x.date&&x.pid});
+ return {today:today,people:people,byId:byId,orders:orders,touch:touch,log:log,cfg:cfgFrom(tabs.crmcfg),purchasesAll:tabs.purchases||[]}}
+
+/* ---------- one person's timing ---------- */
+function isClosed(st){return CLOSED.indexOf(st)>-1}
+function isOpen(st){return !!st&&!isClosed(st)&&st!=='Not Now'}
+function lastContactAge(p,T){var d=dnum(pd(p.lastContact));return d==null?null:T-d}
+function stalledDays(p,today){
+ var st=String(p.stage||''),T=dnum(today);
+ if(pd(p.nextDate))return null;
+ var age=lastContactAge(p,T);
+ if(STALL_ST.indexOf(st)>-1)return age==null?-1:age;
+ if(CAD_ST.indexOf(st)>-1&&age!=null&&age>CAD[st])return age;
+ return null}
+function isWaiting(p,today){var nd=pd(p.nextDate);return String(p.waiting)==='1'&&!!nd&&nd>today}
+function tone(p,today){var nd=pd(p.nextDate);if(nd&&nd<today)return 'crit';if(stalledDays(p,today)!=null)return 'crit';if(nd&&nd===today)return 'warn';return ''}
+function nextLine(p,today){
+ var nd=pd(p.nextDate),a=String(p.nextAction||'').trim();
+ if(!nd&&!a){var s=stalledDays(p,today);return s!=null?(s>=0?'No next step, last contact '+ago(s):'No next step yet'):'No next step'}
+ var when=!nd?'no date':nd===today?'today':nd<today?plural(dnum(today)-dnum(nd),'day')+' overdue':fmtD(nd,today);
+ return (a||'Follow up')+' · '+when}
+
+/* newest order and the reorder date. People.lastOrder counts as an order when it is newer than every logged one. */
+function reorderOf(orders,lastOrder){
+ var L=(orders||[]).filter(function(o){return o.date}),lo=pd(lastOrder);
+ var top=L.length?L[0].date:'';
+ if(lo&&(!top||lo>top)){L=[{date:lo,product:'',qty:'',days:'',src:'people'}];top=lo}
+ if(!top)return null;
+ var due='';L.filter(function(o){return o.date===top}).forEach(function(o){
+  var n=(Number(o.days)||0)>0?Number(o.days):cycle(o.product)*Math.max(Number(o.qty)||1,1),d=addD(top,n);if(!due||d>due)due=d});
+ return {last:top,due:due}}
+
+/* ---------- Customers: everyone closed or with any order ---------- */
+function customers(M){
+ var today=M.today,T=dnum(today),c=M.cfg,W=c.dueWindow,LP=c.lapsedDays,from=addD(today,-365),out=[];
+ M.people.forEach(function(p){
+  var id=String(p.id),O=M.orders[id]||[],st=String(p.stage||'');
+  if(!isClosed(st)&&!O.length)return;
+  var total=0,n365=0,amt365=0,gv=0;
+  O.forEach(function(o){total+=o.amount;gv+=o.gv;if(o.date&&o.date>from&&o.date<=today){n365++;amt365+=o.amount}});
+  var r=O.length?reorderOf(O,p.lastOrder):null,rel=null,g='none';
+  if(r){rel=dnum(r.due)-T;g=rel>W?'active':rel>=-W?'due':rel>=-LP?'slipping':'lapsed'}
+  out.push({p:p,id:id,orders:O,count:O.length,total:total,gv:gv,n365:n365,amt365:amt365,last:r?r.last:'',due:r?r.due:'',rel:rel,group:g,
+   vip:n365>=c.vipOrders||amt365>=c.vipAmount})});
+ return out}
+function customerGroups(list){
+ var G={vip:[],due:[],slipping:[],lapsed:[],active:[],none:[]};
+ list.forEach(function(x){G[x.group].push(x);if(x.vip)G.vip.push(x)});
+ var byRel=function(a,b){return a.rel-b.rel},byRelDesc=function(a,b){return b.rel-a.rel};
+ G.vip.sort(function(a,b){return b.amt365-a.amt365||b.n365-a.n365||b.total-a.total});
+ G.due.sort(byRel);G.slipping.sort(byRelDesc);G.lapsed.sort(byRelDesc);G.active.sort(byRel);
+ G.none.sort(function(a,b){return nameOf(a.p).localeCompare(nameOf(b.p))});
+ return G}
+
+/* ---------- Today: the power hour list ---------- */
+function powerHour(M){
+ var today=M.today,T=dnum(today),c=M.cfg,seen={},out=[];
+ var P=M.people.filter(function(p){return !isWaiting(p,today)});
+ function nd(p){return pd(p.nextDate)}
+ function act(p){var a=String(p.nextAction||'').trim();return a?': '+a:''}
+ function dueTxt(p){var d=nd(p);return d===today?'Due today':plural(T-dnum(d),'day')+' overdue'}
+ function byNd(a,b){var x=nd(a),y=nd(b);return x<y?-1:x>y?1:0}
+ function add(list,cat,why,tn){list.forEach(function(p){var id=String(p.id);if(seen[id])return;seen[id]=1;out.push({id:id,p:p,cat:cat,why:why(p),tone:typeof tn==='function'?tn(p):tn})})}
+ /* a) hot deals */
+ add(P.filter(function(p){var d=nd(p);return d&&d<=today&&(HOT_ST.indexOf(String(p.stage))>-1||String(p.hot)==='1')}).sort(byNd),'hot',
+  function(p){return 'Hot. '+dueTxt(p)+act(p)},function(p){return nd(p)<today?'crit':'warn'});
+ /* b) overdue and c) due today, open stages only (customers come back through reorder) */
+ var open=P.filter(function(p){return isOpen(String(p.stage||''))});
+ add(open.filter(function(p){var d=nd(p);return d&&d<today}).sort(byNd),'overdue',function(p){return dueTxt(p)+act(p)},'crit');
+ add(open.filter(function(p){return nd(p)===today}),'today',function(p){return 'Due today'+act(p)},'warn');
+ /* d) stalled: closest to money first (Closing, Warming Partner, Prospect, TRME Active, Relationship), then the longest silence */
+ var SR={'Closing':0,'Warming Partner':1,'Prospect':2,'TRME Active':3,'Relationship':4};
+ add(P.map(function(p){return {p:p,s:stalledDays(p,today)}}).filter(function(x){return x.s!=null}).sort(function(a,b){return SR[a.p.stage]-SR[b.p.stage]||(b.s<0?1e9:b.s)-(a.s<0?1e9:a.s)}).map(function(x){return x.p}),'stalled',
+  function(p){var s=stalledDays(p,today);return s>=0?'Stalled '+plural(s,'day')+' in '+p.stage:'No next step in '+p.stage},'crit');
+ /* e) reorder due */
+ var W=c.dueWindow,LP=c.lapsedDays;
+ add(customers(M).filter(function(x){var d=nd(x.p);return x.rel!=null&&x.rel<=W&&x.rel>=-LP&&!(d&&d>today)}).sort(function(a,b){return a.rel-b.rel}).map(function(x){x.p._due=x.due;return x.p}),'reorder',
+  function(p){var d=p._due,r=dnum(d)-T;return r>0?'Reorder due '+fmtD(d,today):r===0?'Reorder due today':'Reorder was due '+fmtD(d,today)+' ('+ago(-r)+')'},
+  function(p){var r=dnum(p._due)-T;return r<0?'crit':r===0?'warn':''});
+ /* f) Not Now, time to try again */
+ add(P.filter(function(p){var d=nd(p);return String(p.stage)==='Not Now'&&d&&d<=today}).sort(byNd),'retry',
+  function(p){var r=String(p.noReason||'').trim();return 'Try again'+(r?'. Said no: '+r:'')},'');
+ /* g) new names never contacted, newest added first */
+ add(P.filter(function(p){var d=nd(p);return String(p.stage)==='Namelist'&&!pd(p.lastContact)&&!(d&&d>today)})
+  .sort(function(a,b){var x=pd(a.added),y=pd(b.added);return x===y?0:!x?1:!y?-1:x<y?1:-1}),'new',function(){return 'New name, not contacted yet'},'');
+ out.forEach(function(x){delete x.p._due});
+ return out}
+
+/* the list Today shows: capped at crmcfg.powerHour unless "Show all" is on */
+function phShown(list,cfg,all){var cap=Math.max(1,Math.round(+cfg.powerHour||CFG_DEF.powerHour));return {shown:all?list:list.slice(0,cap),cap:cap,total:list.length,more:Math.max(0,list.length-cap)}}
+
+/* ---------- closes in a month: a stagelog line to a closed stage, or a first-ever order (not a backfilled one) ---------- */
+function closesIn(M,ym){
+ var at={};
+ M.log.forEach(function(x){if(x.date.slice(0,7)===ym&&isClosed(x.to)&&M.byId[x.pid]){if(!at[x.pid]||x.date<at[x.pid].date)at[x.pid]={date:x.date,via:'stage',to:x.to}}});
+ var start=ym+'-01';
+ Object.keys(M.orders).forEach(function(pid){
+  if(!M.byId[pid])return;
+  var O=M.orders[pid].filter(function(o){return o.date});
+  if(O.some(function(o){return o.date<start}))return; /* bought before this month: a reorder, not a close */
+  var first=O.filter(function(o){return o.src!=='seed'&&o.date.slice(0,7)===ym}).sort(function(a,b){return a.date<b.date?-1:1})[0];
+  if(first&&(!at[pid]||first.date<at[pid].date))at[pid]={date:first.date,via:'order',to:''}});
+ return Object.keys(at).map(function(id){return {id:id,p:M.byId[id],date:at[id].date,via:at[id].via,to:at[id].to}}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0})}
+function movesIn(M,ym,to){var s={};M.log.forEach(function(x){if(x.date.slice(0,7)===ym&&to.indexOf(x.to)>-1&&M.byId[x.pid])s[x.pid]=x.date});
+ return Object.keys(s).map(function(id){return {id:id,p:M.byId[id],date:s[id]}}).sort(function(a,b){return a.date<b.date?1:-1})}
+
+/* ---------- Pipeline, this month ---------- */
+function pipeline(M){
+ var today=M.today,ym=today.slice(0,7);
+ function st(s){return M.people.filter(function(p){return s.indexOf(String(p.stage))>-1})}
+ function byNext(a,b){var x=pd(a.nextDate)||'9999',y=pd(b.nextDate)||'9999';return x<y?-1:x>y?1:nameOf(a).localeCompare(nameOf(b))}
+ var names=st(['Namelist']),fresh=names.filter(function(p){return pd(p.added).slice(0,7)===ym}).sort(function(a,b){return pd(a.added)<pd(b.added)?1:-1});
+ var older=names.filter(function(p){return pd(p.added).slice(0,7)!==ym}).sort(byNext);
+ return {ym:ym,
+  cust:{newNames:fresh,older:older,talking:st(['Relationship']).sort(byNext),presented:st(['Prospect','Closing']).sort(byNext),closed:closesIn(M,ym)},
+  build:{warming:st(['Warming Partner']).sort(byNext),partners:movesIn(M,ym,['Partner'])},
+  incomplete:ym<=HISTORY_START.slice(0,7)}}
+
+/* ---------- Scoreboard for any month ---------- */
+function scoreboard(M,ym){
+ var c=M.cfg,inM=function(d){return !!d&&d.slice(0,7)===ym};
+ var closes=closesIn(M,ym);
+ var chats=M.touch.filter(function(t){return inM(t.date)}).length;
+ var L=M.log.filter(function(x){return inM(x.date)&&M.byId[x.pid]});
+ var pres=L.filter(function(x){return x.to==='Prospect'||x.to==='Closing'}).length;
+ var builders=L.filter(function(x){return x.to==='Warming Partner'||x.to==='Partner'}).length;
+ var newNames=M.people.filter(function(p){return inM(pd(p.added))}).length;
+ var orders=0,revenue=0,gv=0;
+ Object.keys(M.orders).forEach(function(pid){if(!M.byId[pid])return;M.orders[pid].forEach(function(o){if(o.src!=='seed'&&inM(o.date)){orders++;revenue+=o.amount;gv+=o.gv}})});
+ var R={'new':0,talking:1,presented:2,closed:3},g=function(s){return GROUP[s]};
+ var conv={newTalk:0,talkPres:0,presClosed:0,saidNo:0};
+ L.forEach(function(x){var a=g(x.from),b=g(x.to);
+  if(x.to==='Not Now'){conv.saidNo++;return}
+  if(!a||!b||R[b]<=R[a])return;
+  if(a==='new')conv.newTalk++;else if(a==='talking')conv.talkPres++;else if(a==='presented')conv.presClosed++});
+ var src={};closes.forEach(function(x){var s=String(x.p.source||'').trim()||'Not set';(src[s]=src[s]||[]).push(x)});
+ var bySource=Object.keys(src).map(function(k){return {source:k,list:src[k]}}).sort(function(a,b){return (a.source==='Not set')-(b.source==='Not set')||b.list.length-a.list.length});
+ return {ym:ym,closes:closes,closeCount:closes.length,closeTarget:c.closeTarget,chats:chats,chatsGoal:c.chatsGoal,presentations:pres,presentationsGoal:c.presentationsGoal,
+  newNames:newNames,newNamesGoal:c.newNamesGoal,builders:builders,builderTarget:c.builderTarget,orders:orders,revenue:revenue,gv:gv,conv:conv,bySource:bySource,
+  incomplete:ym<=HISTORY_START.slice(0,7)}}
+function todayStats(M){
+ var t=M.today,ym=t.slice(0,7),s=scoreboard(M,ym);
+ return {chatsToday:M.touch.filter(function(x){return x.date===t}).length,presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget}}
+
+/* ---------- search ---------- */
+function search(people,q,max){
+ q=String(q||'').trim().toLowerCase();if(!q)return [];
+ var dq=q.replace(/\D/g,''),out=[];
+ people.forEach(function(p){
+  var n=String(p.name||'').toLowerCase(),k=String(p.nick||'').toLowerCase(),ig=igN(p.ig).toLowerCase(),ph=String(p.phone||'').replace(/\D/g,''),s=-1;
+  if(n.indexOf(q)===0||k.indexOf(q)===0)s=0;else if(n.indexOf(q)>-1||k.indexOf(q)>-1)s=1;else if(ig&&ig.indexOf(q.replace(/^@/,''))>-1)s=2;
+  else if(dq.length>=4&&ph&&(ph.indexOf(dq)>-1||phoneN(ph).indexOf(phoneN(dq))>-1))s=3;
+  if(s>-1)out.push({p:p,s:s})});
+ return out.sort(function(a,b){return a.s-b.s||nameOf(a.p).localeCompare(nameOf(b.p))}).slice(0,max||40).map(function(x){return x.p})}
+
+/* ---------- applying a change to a local copy (pending changes show at once; the Sheet stays the truth) ---------- */
+/* same rules as crmApply_ in crm.gs */
+function applyMove(row,b,today){
+ var from=String(row.stage||''),name=String(row.name||'').trim()||'This person',set={},to,reason='';
+ if(b.from!=null&&b.from!==''&&String(b.from)!==from)return {error:'changed',stage:from,message:name+' is in '+(from||'no stage')+' now, not '+b.from+'. Refresh and try again.'};
+ if(b.action==='move'){
+  var ups=(UP[from]||[]).slice();
+  if(b.toStage!=null&&b.toStage!==''){to=String(b.toStage);if(STAGES.indexOf(to)<0||ups.indexOf(to)<0)return {error:'bad-stage',message:name+' cannot move from '+(from||'no stage')+' to '+to+'.'}}
+  else{if(!ups.length)return {error:'no-next',message:name+' is already a '+from+'. There is no next stage.'};to=ups[0]}
+  set.stage=to;set.lastContact=today;set.noReason='';
+  var nd=pd(row.nextDate);if(!nd||nd<=today)set.nextDate=addD(today,CAD[to]||14);
+ }else if(b.action==='no'){
+  reason=String(b.reason||'').toLowerCase();
+  if(REASONS.indexOf(reason)<0)return {error:'bad-reason',message:'Pick a reason: not interested, money, timing or other.'};
+  if(from==='Not Now')return {error:'bad-stage',message:name+' is already in Not Now.'};
+  to='Not Now';set.stage=to;set.noReason=reason;set.nextDate=addM(today,3);set.nextAction='Try again';set.waiting='';
+ }else return {error:'bad-request',message:'Unknown action.'};
+ return {set:set,line:{date:today,personId:String(row.id||''),name:String(row.name||''),from:from,to:to,reason:reason,via:b.via||'hq'}}}
+var SET_KEYS=['nextDate','nextAction','lastContact','source','hot','waiting','noReason'];
+/* tabs: {people,purchases,touchlog,stagelog} arrays of row objects; changed rows are copied, never edited in place */
+function applyOp(tabs,b,today){
+ var P=tabs.people,ix=-1,pid=String(b.personId||'');
+ for(var i=0;i<P.length;i++)if(String(P[i].id)===pid&&String(P[i].stage)!=='Merged'){ix=i;break}
+ if(b.op==='ping')return {ok:true};
+ if(ix<0)return {error:'not-found',message:'This person is not in the people tab any more.'};
+ var row=Object.assign({},P[ix]);
+ if(b.action==='move'&&!b.op||b.action==='no'){
+  var r=applyMove(row,b,today);if(r.error)return r;
+  Object.keys(r.set).forEach(function(k){row[k]=r.set[k]});P[ix]=row;tabs.stagelog.push(r.line);return {ok:true,person:row}}
+ if(b.op==='set'){
+  var s=b.set||{};Object.keys(s).forEach(function(k){if(SET_KEYS.indexOf(k)<0)return;row[k]=(k==='nextDate'||k==='lastContact')?pd(s[k]):String(s[k]==null?'':s[k])});
+  P[ix]=row;
+  if(b.touch)tabs.touchlog.push({id:b.tid||'local',pid:pid,date:today,type:String(b.touch.type||''),result:String(b.touch.result||''),note:String(b.touch.note||''),method:String(b.touch.method||''),interest:''});
+  return {ok:true,person:row}}
+ if(b.op==='order'){
+  if(tabs.purchases.some(function(x){return String(x.id)===String(b.oid)}))return {ok:true,dup:true};
+  var d=pd(b.date)||today;
+  tabs.purchases.push({id:String(b.oid),pid:pid,date:d,product:String(b.product||''),qty:String(b.qty||''),days:String(b.days||''),gv:String(b.gv||''),amount:String(b.amount||''),note:String(b.note||''),src:'crm'});
+  var lo=pd(row.lastOrder);if(!lo||d>lo)row.lastOrder=d;
+  var st=String(row.stage||'');
+  if(b.markCustomer&&['Customer','TRME Active','Partner','Warming Partner'].indexOf(st)<0){row.stage='Customer';row.lastContact=today;tabs.stagelog.push({date:today,personId:pid,name:String(row.name||''),from:st,to:'Customer',reason:'',via:'crm'})}
+  P[ix]=row;return {ok:true,person:row}}
+ return {error:'bad-request',message:'Unknown CRM op.'}}
+
+if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSED:CLOSED,REASONS:REASONS,CFG_DEF:CFG_DEF,HISTORY_START:HISTORY_START,
+ pd:pd,dnum:dnum,diso:diso,addD:addD,addM:addM,todayIn:todayIn,monthShift:monthShift,monthName:monthName,fmtD:fmtD,ago:ago,
+ phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,isLive:isLive,model:model,
+ isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
+ powerHour:powerHour,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS};

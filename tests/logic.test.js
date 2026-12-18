@@ -1,0 +1,299 @@
+/* node tests/logic.test.js : the CRM's pure logic (js/logic.js) and the pure and Sheet parts of apps-script/crm.gs.
+   No dependencies. Made-up names only. Today is fixed at 2026-12-18 (Jakarta). */
+'use strict';
+var assert=require('assert'),fs=require('fs'),vm=require('vm'),path=require('path');
+var L=require('../js/logic.js');
+var pass=0,fail=0;
+function t(name,fn){try{fn();pass++}catch(e){fail++;console.log('FAIL '+name+'\n  '+(e&&e.message||e).split('\n').join('\n  '))}}
+var eq=assert.deepStrictEqual,ok=assert.ok;
+var TD='2026-12-18';
+function P(o){return Object.assign({id:'',name:'',stage:'Namelist',phone:'',ig:'',lastContact:'',lastOrder:'',nextDate:'',nextAction:'',hot:'',waiting:'',nick:'',added:'',noReason:'',source:''},o)}
+function mk(tabs,today){return L.model(Object.assign({people:[],purchases:[],touchlog:[],stagelog:[],crmcfg:[]},tabs),today||TD)}
+function ids(a){return a.map(function(x){return x.id||String(x.p?x.p.id:x)})}
+
+/* ---------- dates ---------- */
+t('pd reads yyyy-mm-dd, short parts and the long Sheet form',function(){
+ eq(L.pd('2026-12-05'),'2026-12-05');eq(L.pd('2026-1-5'),'2026-01-05');
+ eq(L.pd('Thu Nov 26 2026 00:00:00 GMT+0700 (Western Indonesia Time)'),'2026-11-26');
+ eq(L.pd('Tue Oct 13 2026 00:00:00 GMT+0700'),'2026-10-13');eq(L.pd('Dec 3, 2026'),'2026-12-03');
+ eq(L.pd(''),'');eq(L.pd(null),'');eq(L.pd('soon'),'');eq(L.pd('2026-12-05T10:00:00Z'),'2026-12-05')});
+t('todayIn uses Jakarta time, not the device',function(){
+ eq(L.todayIn(new Date('2026-12-17T16:59:00Z')),'2026-12-17');eq(L.todayIn(new Date('2026-12-17T17:00:00Z')),'2026-12-18')});
+t('addD, addM (clamps to the month end), monthShift, fmtD',function(){
+ eq(L.addD('2026-12-30',3),'2027-01-02');eq(L.addM('2026-11-30',3),'2027-02-28');eq(L.addM('2027-11-30',3),'2028-02-29');
+ eq(L.monthShift('2026-01',-1),'2025-12');eq(L.monthShift('2026-12',1),'2027-01');eq(L.monthName('2026-12'),'December 2026');
+ eq(L.fmtD('2026-12-20',TD),'Dec 20');eq(L.fmtD('2027-01-02',TD),'Jan 2, 2027');eq(L.fmtD('',TD),'')});
+t('phone and Instagram links follow the crm.gs rules',function(){
+ eq(L.phoneN('0812-3456-789'),'628123456789');eq(L.phoneN('9123 4567'),'6591234567');eq(L.phoneN('+62 0812 111'),'62812111');eq(L.phoneN('812 333'),'62812333');eq(L.phoneN(''),'');
+ eq(L.igN('https://www.instagram.com/some.one/?hl=en'),'some.one');eq(L.igN('@@ab_c '),'ab_c');
+ eq(L.waUrl({phone:'0812 1'}),'https://wa.me/628121');eq(L.igUrl({ig:'@x.y'}),'https://instagram.com/x.y');eq(L.waUrl({phone:''}),'')});
+t('num reads amounts in any form, fmtRp writes Rp id-ID without decimals',function(){
+ eq(L.num('1500000'),1500000);eq(L.num('1.500.000'),1500000);eq(L.num('Rp 1,500,000'),1500000);eq(L.num('1500000.0'),1500000);eq(L.num(''),0);
+ var s=L.fmtRp(1500000);ok(/^Rp\s?1\.500\.000$/.test(s),s);ok(!/,\d/.test(L.fmtRp(2500.4)))});
+t('cfgFrom: defaults, overrides, bad values ignored, source list',function(){
+ var c=L.cfgFrom([{key:'closeTarget',value:'12'},{key:'powerHour',value:'abc'},{key:'sources',value:'A, B ,,C'},{key:'other',value:'1'}]);
+ eq(c.closeTarget,12);eq(c.powerHour,15);eq(c.vipAmount,5000000);eq(c.sourceList,['A','B','C']);eq(c.lapsedDays,60);
+ var rows=L.cfgRows(c);eq(rows.filter(function(r){return r.key==='sources'})[0].value,'A,B,C');eq(rows.length,11)});
+
+/* ---------- power hour ---------- */
+var PH=[
+ P({id:'n-old',name:'New Old',stage:'Namelist',added:'2026-11-02'}),
+ P({id:'n-new',name:'New Fresh',stage:'Namelist',added:'2026-12-15'}),
+ P({id:'n-none',name:'New Undated',stage:'Namelist'}),
+ P({id:'retry',name:'Retry',stage:'Not Now',nextDate:'2026-12-10',noReason:'money'}),
+ P({id:'retry-later',name:'Retry Later',stage:'Not Now',nextDate:'2027-02-01'}),
+ P({id:'cust',name:'Cust',stage:'Customer'}),
+ P({id:'stall-c',name:'Stall C',stage:'Closing',lastContact:'2026-12-01'}),
+ P({id:'stall-r',name:'Stall R',stage:'Relationship',lastContact:'2026-09-01'}),
+ P({id:'fine-r',name:'Fine R',stage:'Relationship',lastContact:'2026-12-01'}),
+ P({id:'today',name:'Today',stage:'Prospect',nextDate:'2026-12-18',nextAction:'Call'}),
+ P({id:'over',name:'Over',stage:'Relationship',nextDate:'2026-12-15',nextAction:'Send TRME video'}),
+ P({id:'over2',name:'Over Two',stage:'Prospect',nextDate:'Mon Dec 14 2026 00:00:00 GMT+0700 (Western Indonesia Time)'}),
+ P({id:'hot',name:'Hot',stage:'Closing',nextDate:'2026-12-16',nextAction:'Ask for the order'}),
+ P({id:'hotflag',name:'Hot Flag',stage:'Prospect',hot:'1',nextDate:'2026-12-18'}),
+ P({id:'wait',name:'Wait',stage:'Closing',waiting:'1',nextDate:'2026-12-25',lastContact:'2026-11-01'}),
+ P({id:'wait-due',name:'Wait Due',stage:'Prospect',waiting:'1',nextDate:'2026-12-17'}),
+ P({id:'future',name:'Future',stage:'Closing',nextDate:'2026-12-30'}),
+ P({id:'closed-over',name:'Closed Over',stage:'Customer',nextDate:'2026-12-01'}),
+ P({id:'gone',name:'Gone',stage:'Merged',nextDate:'2026-12-01'}),
+ P({id:'n-contacted',name:'Contacted',stage:'Namelist',lastContact:'2026-12-10',added:'2026-12-16'})];
+var PHP=[{id:'o1',pid:'cust',date:'2026-11-20',product:'R2',src:''},{id:'o2',pid:'closed-over',date:'2026-06-01',product:'R2',src:''}];
+t('power hour: hot, overdue, due today, stalled, reorder, try again, new names, in that order',function(){
+ var L1=L.powerHour(mk({people:PH,purchases:PHP}));
+ eq(ids(L1),['hot','hotflag','over2','over','wait-due','today','stall-c','stall-r','cust','retry','n-new','n-old','n-none']);
+ eq(L1.map(function(x){return x.cat}),['hot','hot','overdue','overdue','overdue','today','stalled','stalled','reorder','retry','new','new','new'])});
+t('power hour: reasons in plain words',function(){
+ var by={};L.powerHour(mk({people:PH,purchases:PHP})).forEach(function(x){by[x.id]=x});
+ eq(by.over.why,'3 days overdue: Send TRME video');eq(by.over.tone,'crit');
+ eq(by.hot.why,'Hot. 2 days overdue: Ask for the order');eq(by.hotflag.why,'Hot. Due today');eq(by.hotflag.tone,'warn');
+ eq(by.today.why,'Due today: Call');eq(by['stall-c'].why,'Stalled 17 days in Closing');
+ eq(by.cust.why,'Reorder due Dec 20');eq(by.retry.why,'Try again. Said no: money');eq(by['n-new'].why,'New name, not contacted yet')});
+t('power hour: skips waiting with a future date, Merged, future dates, closed people with an old next date',function(){
+ var got=ids(L.powerHour(mk({people:PH,purchases:PHP})));
+ ['wait','gone','future','retry-later','fine-r','closed-over','n-contacted'].forEach(function(id){ok(got.indexOf(id)<0,id+' should not show')});
+});
+t('power hour: waiting with a past date does show',function(){
+ var got=ids(L.powerHour(mk({people:[P({id:'w',name:'W',stage:'Prospect',waiting:'1',nextDate:'2026-12-17'})]})));eq(got,['w'])});
+t('power hour: each person once, cap from crmcfg and Show all',function(){
+ var many=[];for(var i=0;i<30;i++)many.push(P({id:'p'+i,name:'P'+i,stage:'Namelist',added:'2026-12-01'}));
+ many.push(P({id:'hot',name:'H',stage:'Closing',nextDate:'2026-12-01',hot:'1'}));
+ var M=mk({people:many,crmcfg:[{key:'powerHour',value:'5'}]}),list=L.powerHour(M);
+ eq(list.length,31);eq(list[0].id,'hot');
+ var c=L.phShown(list,M.cfg,false);eq(c.shown.length,5);eq(c.more,26);eq(c.cap,5);
+ eq(L.phShown(list,M.cfg,true).shown.length,31);
+ eq(L.phShown(list,L.cfgFrom([]),false).shown.length,15)});
+t('power hour: reorder window edges (dueWindow 7, lapsedDays 60)',function(){
+ /* R2 = 30 days. last order date = due - 30 */
+ function cust(id,due){return {p:P({id:id,name:id,stage:'Customer'}),o:{id:'o'+id,pid:id,date:L.addD(due,-30),product:'R2',src:''}}}
+ var C=[cust('in7',L.addD(TD,7)),cust('in8',L.addD(TD,8)),cust('late60',L.addD(TD,-60)),cust('late61',L.addD(TD,-61))];
+ var got=ids(L.powerHour(mk({people:C.map(function(x){return x.p}),purchases:C.map(function(x){return x.o})})));
+ eq(got,['late60','in7'])});
+t('power hour: a customer with a planned next date is not nagged about the reorder',function(){
+ var got=L.powerHour(mk({people:[P({id:'c',name:'C',stage:'Customer',nextDate:'2026-12-22'})],purchases:[{id:'o',pid:'c',date:'2026-11-20',product:'',src:''}]}));eq(got.length,0)});
+
+/* ---------- customers ---------- */
+t('reorderOf: product cycles, qty, days, same-day rows, lastOrder newer than every order',function(){
+ function O(a){return a.map(function(x,i){return Object.assign({date:'',product:'',qty:'',days:'',src:''},x,{i:i})})}
+ eq(L.reorderOf(O([{date:'2026-12-01',product:'ageLOC TRME kit'}])).due,'2027-03-01');
+ eq(L.reorderOf(O([{date:'2026-12-01',product:'Duo'}])).due,L.addD('2026-12-01',180));
+ eq(L.reorderOf(O([{date:'2026-12-01',product:'R2',qty:'2'}])).due,'2027-01-30');
+ eq(L.reorderOf(O([{date:'2026-12-01',product:'R2',qty:'0'}])).due,'2026-12-31');
+ eq(L.reorderOf(O([{date:'2026-12-01',product:'TRME',days:'10'}])).due,'2026-12-11');
+ eq(L.reorderOf(O([{date:'2026-12-01',product:'',src:'seed'},{date:'2026-12-01',product:'TRME'}])).due,'2027-03-01');
+ eq(L.reorderOf(O([{date:'2026-10-01',product:'TRME'}]),'2026-12-05'),{last:'2026-12-05',due:'2027-01-04'});
+ eq(L.reorderOf([],''),null);eq(L.cycle('Reset kit'),180);eq(L.cycle(''),30)});
+t('customer groups at the edges and No order date',function(){
+ var people=[],pur=[];
+ [['due+7',7],['act+8',8],['due-7',-7],['slip-8',-8],['slip-60',-60],['lapsed-61',-61],['due0',0]].forEach(function(x){
+  people.push(P({id:x[0],name:x[0],stage:'Customer'}));pur.push({id:'o'+x[0],pid:x[0],date:L.addD(TD,x[1]-30),product:'R2',src:''})});
+ people.push(P({id:'none',name:'none',stage:'TRME Active'}));
+ people.push(P({id:'prospect-buyer',name:'pb',stage:'Prospect'}));pur.push({id:'opb',pid:'prospect-buyer',date:'2026-12-10',product:'R2',src:''});
+ people.push(P({id:'nobuy',name:'nb',stage:'Prospect'}));
+ people.push(P({id:'gone',name:'g',stage:'Merged'}));pur.push({id:'og',pid:'gone',date:'2026-12-10',product:'R2',src:''});
+ var list=L.customers(mk({people:people,purchases:pur})),G=L.customerGroups(list),g={};list.forEach(function(x){g[x.id]=x.group});
+ eq(g,{'due+7':'due','act+8':'active','due-7':'due','slip-8':'slipping','slip-60':'slipping','lapsed-61':'lapsed','due0':'due','none':'none','prospect-buyer':'active'});
+ eq(ids(G.due),['due-7','due0','due+7']);eq(ids(G.none),['none'])});
+t('VIP: 3 orders in 365 days, or 5,000,000 spent; older orders do not count; sorted by value',function(){
+ var people=[P({id:'a',name:'A',stage:'Customer'}),P({id:'b',name:'B',stage:'Customer'}),P({id:'c',name:'C',stage:'Customer'}),P({id:'d',name:'D',stage:'Customer'})],pur=[];
+ ['2026-12-01','2026-09-01','2026-03-01'].forEach(function(d,i){pur.push({id:'a'+i,pid:'a',date:d,product:'R2',amount:'100000',src:''})});
+ pur.push({id:'b1',pid:'b',date:'2026-11-01',product:'TRME',amount:'Rp 5.000.000',src:''});
+ ['2026-12-01','2025-12-18','2025-06-01'].forEach(function(d,i){pur.push({id:'c'+i,pid:'c',date:d,product:'R2',amount:'100000',src:''})});
+ pur.push({id:'d1',pid:'d',date:'2026-12-01',product:'R2',amount:'4999999',src:''});pur.push({id:'d2',pid:'d',date:'2026-11-01',product:'R2',amount:'',src:'seed'});
+ var list=L.customers(mk({people:people,purchases:pur})),v={};list.forEach(function(x){v[x.id]=x.vip});
+ eq(v,{a:true,b:true,c:false,d:false});
+ var G=L.customerGroups(list);eq(ids(G.vip),['b','a']);
+ var a=list.filter(function(x){return x.id==='a'})[0];eq(a.count,3);eq(a.total,300000);eq(a.n365,3)});
+
+/* ---------- pipeline ---------- */
+function pipeData(){return {people:[
+ P({id:'n1',name:'N1',stage:'Namelist',added:'2026-12-03'}),P({id:'n2',name:'N2',stage:'Namelist',added:'Wed Dec 16 2026 00:00:00 GMT+0700'}),P({id:'n3',name:'N3',stage:'Namelist',added:'2026-11-30'}),P({id:'n4',name:'N4',stage:'Namelist'}),
+ P({id:'r1',name:'R1',stage:'Relationship'}),P({id:'p1',name:'P1',stage:'Prospect'}),P({id:'c1',name:'C1',stage:'Closing'}),
+ P({id:'cs1',name:'CS1',stage:'Customer'}),P({id:'cs2',name:'CS2',stage:'Customer'}),P({id:'cs3',name:'CS3',stage:'Customer'}),P({id:'cs4',name:'CS4',stage:'TRME Active'}),P({id:'cs5',name:'CS5',stage:'Customer'}),
+ P({id:'wp',name:'WP',stage:'Warming Partner'}),P({id:'pt',name:'PT',stage:'Partner'}),
+ P({id:'m1',name:'N1',stage:'Merged',added:'2026-12-04'}),P({id:'m2',name:'M2',stage:'Merged'})],
+ purchases:[
+  {id:'x1',pid:'cs1',date:'2026-12-05',product:'TRME',src:''},                                   /* first order this month: a close */
+  {id:'x2',pid:'cs2',date:'2026-12-02',product:'',src:'seed'},                                   /* seed only: never a close */
+  {id:'x3',pid:'cs3',date:'2026-12-10',product:'R2',src:'crm'},{id:'x4',pid:'cs3',date:'2026-08-01',product:'',src:'seed'}, /* reorder, not a close */
+  {id:'x5',pid:'cs4',date:'2026-12-12',product:'TRME',src:'crm'},                                /* also has a stagelog line */
+  {id:'x6',pid:'m2',date:'2026-12-12',product:'TRME',src:'crm'},                                 /* Merged: ignored */
+  {id:'x7',pid:'cs5',date:'2026-11-20',product:'R2',src:''}],                                   /* last month */
+ touchlog:[{id:'t1',pid:'r1',date:'2026-12-18'},{id:'t2',pid:'p1',date:'2026-12-01'},{id:'t3',pid:'m1',date:'2026-12-02'},{id:'t4',pid:'p1',date:'2026-11-30'}],
+ stagelog:[
+  {date:'2026-12-17',personId:'cs4',name:'CS4',from:'Closing',to:'TRME Active',via:'hq'},
+  {date:'2026-12-17',personId:'cs5',name:'CS5',from:'Closing',to:'Customer',via:'hq'},
+  {date:'2026-12-17',personId:'m2',name:'M2',from:'Closing',to:'Customer',via:'hq'},
+  {date:'2026-12-18',personId:'pt',name:'PT',from:'Warming Partner',to:'Partner',via:'hq'},
+  {date:'2026-12-18',personId:'wp',name:'WP',from:'Customer',to:'Warming Partner',via:'crm'},
+  {date:'2026-12-17',personId:'r1',name:'R1',from:'Namelist',to:'Relationship',via:'hq'},
+  {date:'2026-12-17',personId:'p1',name:'P1',from:'Relationship',to:'Prospect',via:'hq'},
+  {date:'2026-12-18',personId:'c1',name:'C1',from:'Prospect',to:'Closing',via:'hq'},
+  {date:'2026-12-18',personId:'n4',name:'N4',from:'Prospect',to:'Not Now',reason:'money',via:'hq'},
+  {date:'2026-12-18',personId:'n4',name:'N4',from:'Not Now',to:'Namelist',via:'hq'},
+  {date:'2026-11-28',personId:'p1',name:'P1',from:'Namelist',to:'Prospect',via:'hq'}],
+ crmcfg:[]}}
+t('pipeline: this month only, Merged ignored, closes from stagelog or a first real order',function(){
+ var Pp=L.pipeline(mk(pipeData()));
+ eq(ids(Pp.cust.newNames).sort(),['n1','n2']);eq(ids(Pp.cust.older).sort(),['n3','n4']);
+ eq(ids(Pp.cust.talking),['r1']);eq(ids(Pp.cust.presented).sort(),['c1','p1']);
+ eq(ids(Pp.cust.closed).sort(),['cs1','cs4','cs5','pt'],'Partner counts as a close (spec)');
+ var cs4=Pp.cust.closed.filter(function(x){return x.id==='cs4'})[0];eq(cs4.via,'order');eq(cs4.date,'2026-12-12');
+ eq(ids(Pp.build.warming),['wp']);eq(ids(Pp.build.partners),['pt']);eq(Pp.incomplete,true)});
+t('pipeline: next month has no closes yet and history is complete',function(){
+ var Pp=L.pipeline(mk(pipeData(),'2027-01-05'));eq(Pp.cust.closed.length,0);eq(Pp.cust.newNames.length,0);eq(Pp.incomplete,false)});
+t('tone and next step line',function(){
+ eq(L.tone(P({stage:'Prospect',nextDate:'2026-12-17'}),TD),'crit');eq(L.tone(P({stage:'Prospect',nextDate:TD}),TD),'warn');
+ eq(L.tone(P({stage:'Closing'}),TD),'crit');eq(L.tone(P({stage:'Relationship',lastContact:'2026-12-01'}),TD),'');
+ eq(L.nextLine(P({stage:'Prospect',nextDate:'2026-12-20',nextAction:'Call'}),TD),'Call · Dec 20');
+ eq(L.nextLine(P({stage:'Prospect',nextDate:'2026-12-15'}),TD),'Follow up · 3 days overdue');
+ eq(L.nextLine(P({stage:'Closing',lastContact:'2026-12-17'}),TD),'No next step, last contact yesterday')});
+
+/* ---------- scoreboard ---------- */
+t('scoreboard: chats, presentations, new names, builders, orders without seed rows, stage moves, sources',function(){
+ var d=pipeData();d.purchases[0].amount='1.000.000';d.purchases[0].gv='100';d.purchases[2].amount='500000';d.purchases[2].gv='25.5';
+ d.people[7].source='Instagram';d.people[10].source='Instagram';
+ var s=L.scoreboard(mk(d),'2026-12');
+ eq(s.closeCount,4);eq(s.closeTarget,10);
+ eq(s.chats,3);eq(s.presentations,2);eq(s.newNames,2);eq(s.builders,2);
+ eq(s.orders,3);eq(s.revenue,1500000);eq(s.gv,125.5);
+ eq(s.conv,{newTalk:1,talkPres:1,presClosed:2,saidNo:1});
+ eq(s.bySource.map(function(g){return g.source+':'+g.list.length}),['Instagram:2','Not set:2']);
+ var n=L.scoreboard(mk(d),'2026-11');eq(n.presentations,1);eq(n.chats,1);eq(n.closeCount,1);
+ eq(L.todayStats(mk(d)),{chatsToday:1,presentations:2,closes:4,closeTarget:10})});
+
+/* ---------- search ---------- */
+t('search: name, nickname, Instagram and phone; Merged never in the list given',function(){
+ var people=[P({id:'a',name:'Rina Test',nick:'Ri',phone:'0812-1111-2222',ig:'@rina.t'}),P({id:'b',name:'Arina Mock',phone:'8888 1234'}),P({id:'c',name:'Zed',ig:'zed.ig'})];
+ eq(ids(L.search(people,'rina')),['a','b']);eq(ids(L.search(people,'ri')),['a','b']);eq(ids(L.search(people,'@zed')),['c']);
+ eq(ids(L.search(people,'1111 2222')),['a']);eq(ids(L.search(people,'+62812111122')),['a']);eq(L.search(people,'  '),[])});
+
+/* ---------- local copy of changes ---------- */
+function tabs(){return {people:[P({id:'a',name:'Ana',stage:'Prospect',nextDate:'2026-12-10'}),P({id:'a',name:'Ana old',stage:'Merged'}),P({id:'w',name:'Wanda',stage:'Warming Partner'})],purchases:[],touchlog:[],stagelog:[]}}
+t('applyOp set: whitelisted fields, dates normalised, touch line, rows copied',function(){
+ var T=tabs(),before=T.people[0],r=L.applyOp(T,{action:'move',op:'set',personId:'a',set:{nextDate:'Mon Dec 21 2026 00:00:00 GMT+0700',nextAction:'Call',stage:'Partner'},touch:{type:'chat',result:'Replied',note:'',method:'whatsapp'}},TD);
+ ok(r.ok);eq(T.people[0].nextDate,'2026-12-21');eq(T.people[0].stage,'Prospect');ok(before!==T.people[0]);eq(before.nextAction,'');
+ eq(T.touchlog.length,1);eq(T.touchlog[0].date,TD);eq(T.touchlog[0].method,'whatsapp')});
+t('applyOp move, no and order mirror crm.gs',function(){
+ var T=tabs();
+ ok(L.applyOp(T,{action:'move',personId:'a',from:'Prospect'},TD).ok);eq(T.people[0].stage,'Closing');eq(T.people[0].nextDate,'2026-12-25');
+ eq(L.applyOp(T,{action:'move',personId:'a',from:'Prospect'},TD).error,'changed');
+ ok(L.applyOp(T,{action:'no',personId:'a',from:'Closing',reason:'timing'},TD).ok);eq(T.people[0].stage,'Not Now');eq(T.people[0].nextDate,'2027-03-18');
+ eq(T.stagelog.map(function(x){return x.to}),['Closing','Not Now']);
+ ok(L.applyOp(T,{action:'move',op:'order',personId:'a',oid:'o1',date:'2026-12-17',product:'R2',qty:'1',markCustomer:true},TD).ok);
+ eq(T.people[0].stage,'Customer');eq(T.people[0].lastOrder,'2026-12-17');eq(T.purchases[0].src,'crm');eq(T.stagelog[2].via,'crm');
+ eq(L.applyOp(T,{action:'move',op:'order',personId:'a',oid:'o1',date:'2026-12-17',markCustomer:true},TD).dup,true);eq(T.purchases.length,1);
+ L.applyOp(T,{action:'move',op:'order',personId:'w',oid:'o2',markCustomer:true},TD);eq(T.people[2].stage,'Warming Partner');eq(T.purchases[1].date,TD);
+ eq(L.applyOp(T,{action:'move',op:'set',personId:'nobody',set:{nextAction:'x'}},TD).error,'not-found')});
+
+/* ---------- crm.gs: pure helpers and the Sheet side on a fake Sheet ---------- */
+var src=fs.readFileSync(path.join(__dirname,'..','apps-script','crm.gs'),'utf8');
+t('crm-paste.txt is identical to crm.gs and keeps the Sheet ID',function(){
+ eq(fs.readFileSync(path.join(__dirname,'..','apps-script','crm-paste.txt'),'utf8'),src);ok(src.indexOf("CRM_SHEET_ID = '1KgBUiaKvBqOBEz-QFHaAoFfofdjNrH4XthGyaU2dVK0'")>-1)});
+t('crm.gs keeps every function of the HQ crm file',function(){
+ var hq=path.join(__dirname,'..','..','ajthereal','hq','crm.gs');if(!fs.existsSync(hq))return;
+ var old=fs.readFileSync(hq,'utf8'),names=old.match(/^function [A-Za-z_]+\(/gm);
+ names.forEach(function(n){ok(src.indexOf(n)>-1,n)});
+ /* every original line except the header comment is still there, in order */
+ var body=old.slice(old.indexOf('const CRM_SHEET_ID')).split('\n'),i=0,s2=src.split('\n');
+ body.forEach(function(line){while(i<s2.length&&s2[i]!==line)i++;ok(i<s2.length,'missing or moved: '+line.slice(0,80));i++})});
+function sheetCtx(today){
+ var SHEETS={};
+ function Sheet(rows){this.d=rows||[]}
+ Sheet.prototype.getLastRow=function(){return this.d.length};
+ Sheet.prototype.getLastColumn=function(){return this.d.reduce(function(m,r){return Math.max(m,r.length)},0)};
+ Sheet.prototype.getDataRange=function(){return this.getRange(1,1,Math.max(1,this.getLastRow()),Math.max(1,this.getLastColumn()))};
+ Sheet.prototype.getRange=function(r,c,nr,nc){var s=this;nr=nr||1;nc=nc||1;
+  var R={setNumberFormat:function(){return R},
+   getValues:function(){var o=[];for(var i=0;i<nr;i++){var row=[];for(var j=0;j<nc;j++){var x=(s.d[r-1+i]||[])[c-1+j];row.push(x==null?'':x)}o.push(row)}return o},
+   getValue:function(){return R.getValues()[0][0]},
+   setValues:function(v){for(var i=0;i<nr;i++){while(s.d.length<r+i)s.d.push([]);for(var j=0;j<nc;j++){var row=s.d[r-1+i];while(row.length<c-1+j)row.push('');row[c-1+j]=v[i][j]}}return R},
+   setValue:function(v){return R.setValues([[v]])}};return R};
+ var ctx={console:console,Date:Date,JSON:JSON,Math:Math,Object:Object,Array:Array,String:String,Number:Number,
+  ss_:function(){return {getId:function(){return 'x'}}},sh_:function(n){return SHEETS[n]||(SHEETS[n]=new Sheet([]))},backup_:function(){ctx.backups++},backups:0,
+  LockService:{getScriptLock:function(){return {waitLock:function(){},releaseLock:function(){ctx.unlocked++}}}},unlocked:0,
+  SpreadsheetApp:{flush:function(){}},Utilities:{formatDate:function(){return today||TD}},
+  PropertiesService:{getScriptProperties:function(){return {getProperty:function(){return 'wkey'}}}}};
+ vm.createContext(ctx);vm.runInContext(src,ctx);
+ return {ctx:ctx,G:function(n){return vm.runInContext(n,ctx)},S:SHEETS,Sheet:Sheet}}
+var C=sheetCtx();
+t('crmSetFields_: whitelist only, dates normalised, flags, reasons',function(){
+ var f=C.G('crmSetFields_');
+ eq(JSON.parse(JSON.stringify(f({nextDate:'Thu Dec 24 2026 00:00:00 GMT+0700',lastContact:'2026-12-18',nextAction:'  Call\nher ',source:'Tennis',hot:true,waiting:'0',noReason:'Money'}))),
+  {set:{nextDate:'2026-12-24',lastContact:'2026-12-18',nextAction:'Call her',source:'Tennis',hot:'1',waiting:'',noReason:'money'}});
+ eq(f({nextDate:''}).set.nextDate,'');
+ eq(f({stage:'Partner'}).error,'bad-field');eq(f({name:'x'}).error,'bad-field');eq(f({nextDate:'soon'}).error,'bad-date');
+ eq(f({}).error,'bad-request');eq(f(null).error,'bad-request');eq(f(['x']).error,'bad-request');eq(f({noReason:'busy'}).error,'bad-reason')});
+t('crmTouchRow_, crmOrderRow_, crmOrderPlan_, crmRowValues_',function(){
+ var tr=C.G('crmTouchRow_'),or=C.G('crmOrderRow_'),pl=C.G('crmOrderPlan_'),rv=C.G('crmRowValues_');
+ eq(JSON.parse(JSON.stringify(tr({type:'chat',result:'Replied',note:'a\nb',method:'whatsapp'},'p1',TD,'crm1'))),{id:'crm1',pid:'p1',date:TD,type:'chat',result:'Replied',note:'a b',method:'whatsapp',interest:''});
+ eq(tr(null,'p1',TD,'x'),null);
+ eq(JSON.parse(JSON.stringify(or({oid:'crmA',personId:'p1',date:'',product:' R2 ',qty:'2',amount:'Rp 1.500.000',gv:'12.0',note:'x'},TD))).row,
+  {id:'crmA',pid:'p1',date:TD,product:'R2',qty:'2',days:'',gv:'12',amount:'1500000',note:'x',src:'crm'});
+ eq(or({personId:'p1'},TD).error,'bad-request');eq(or({oid:'a'},TD).error,'bad-request');eq(or({oid:'a',personId:'p',date:'nope'},TD).error,'bad-date');
+ eq(or({oid:'a',personId:'p',date:'Tue Dec 15 2026 00:00:00 GMT+0700'},TD).row.date,'2026-12-15');
+ var p=JSON.parse(JSON.stringify(pl({id:'p1',name:'Ana',stage:'Prospect',lastOrder:'2026-12-01'},{date:'2026-12-10'},true,TD)));
+ eq(p,{set:{lastOrder:'2026-12-10',stage:'Customer',lastContact:TD},line:{date:TD,personId:'p1',name:'Ana',from:'Prospect',to:'Customer',reason:'',via:'crm'},stage:'Customer'});
+ eq(JSON.parse(JSON.stringify(pl({id:'p1',stage:'Customer',lastOrder:'2026-12-20'},{date:'2026-12-10'},true,TD))),{set:{},line:null,stage:'Customer'});
+ eq(pl({id:'p1',stage:'Warming Partner'},{date:TD},true,TD).set.stage,undefined);
+ eq(pl({id:'p1',stage:'Prospect'},{date:TD},false,TD).set.stage,undefined);
+ eq(pl({id:'p1',stage:'Prospect'},{date:TD},'yes',TD).set.stage,undefined,'only a real true marks a customer');
+ eq(JSON.parse(JSON.stringify(rv(['b','a','z'],{a:1,b:'x'}))),['x','1',''])});
+t('crmApply_ still behaves as before',function(){
+ var r=C.G('crmApply_')({id:'a1',name:'Rina Test',stage:'Closing',nextDate:'2026-12-10'},{action:'move'},'2026-12-17');
+ eq(JSON.parse(JSON.stringify(r.set)),{stage:'TRME Active',lastContact:'2026-12-17',noReason:'',nextDate:'2026-12-31'});
+ eq(C.G('crmApply_')({id:'a',name:'X',stage:'Prospect'},{action:'move',from:'__op__'},TD).message,'X is in Prospect now, not __op__. Refresh and try again.')});
+function seedSheet(x){
+ x.S.people=new x.Sheet([['id','name','stage','lastContact','lastOrder','nextDate','nextAction','hot'],['a','Ana','Prospect','2026-12-01','','2026-12-10','',''],['m','Merged Ana','Merged','','','','',''],['w','Wanda','Warming Partner','','2026-12-20','','','']]);
+ x.S.purchases=new x.Sheet([['id','pid','date','product','src'],['seed-w','w','2026-12-20','','seed']]);
+ x.S.touchlog=new x.Sheet([['id','pid','date','type','result','note','method','interest']]);}
+t('crmAction_ routes ops: widget key refused, unknown op, ping',function(){
+ var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
+ eq(JSON.parse(JSON.stringify(A({action:'move',op:'set',personId:'a'},'widget'))),{error:'token',message:'The CRM app needs the HQ secret code.'});
+ eq(JSON.parse(JSON.stringify(A({action:'move',op:'ping',from:'__op__'},'hq'))),{ok:true,crm:2});
+ eq(A({action:'move',op:'zap'},'hq').error,'bad-request');eq(x.ctx.unlocked,2,'the lock is always released')});
+t('crmOp_ set writes whitelisted cells as text, adds missing columns, appends one touchlog line',function(){
+ var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
+ var r=JSON.parse(JSON.stringify(A({action:'move',op:'set',from:'__op__',personId:'a',set:{nextDate:'2026-12-24',nextAction:'Call',source:'Quiz'},touch:{type:'chat',result:'Replied',note:'ok',method:'instagram'}},'hq')));
+ eq(r,{ok:true,person:{id:'a',nextDate:'2026-12-24',nextAction:'Call',source:'Quiz'}});
+ var d=x.S.people.d;eq(d[0][8],'source');eq(d[1][5],'2026-12-24');eq(d[1][6],'Call');eq(d[1][8],'Quiz');eq(d[1][2],'Prospect');
+ eq(x.S.touchlog.d.length,2);eq(x.S.touchlog.d[1].slice(1),['a',TD,'chat','Replied','ok','instagram','']);ok(/^crm\d+$/.test(x.S.touchlog.d[1][0]));
+ eq(x.ctx.backups,1);
+ eq(A({action:'move',op:'set',personId:'m',set:{nextAction:'x'}},'hq').error,'not-found','Merged rows are never written');
+ eq(A({action:'move',op:'set',personId:'a',set:{stage:'Partner'}},'hq').error,'bad-field');eq(d[1][2],'Prospect')});
+t('crmOp_ order appends once, sets lastOrder and Customer with a stagelog line',function(){
+ var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
+ var r=JSON.parse(JSON.stringify(A({action:'move',op:'order',from:'__op__',personId:'a',oid:'crmX',date:'2026-12-17',product:'Duo',qty:'1',amount:'1.200.000',markCustomer:true},'hq')));
+ eq(r.ok,true);eq(r.stage,'Customer');eq(r.order.amount,'1200000');
+ var pu=x.S.purchases.d;eq(pu[0],['id','pid','date','product','src','qty','days','gv','amount','note']);eq(pu[2],['crmX','a','2026-12-17','Duo','crm','1','','','1200000','']);
+ var d=x.S.people.d;eq(d[1][2],'Customer');eq(d[1][4],'2026-12-17');eq(d[1][3],TD);
+ eq(x.S.stagelog.d[0],['date','personId','name','from','to','reason','via']);eq(x.S.stagelog.d[1],[TD,'a','Ana','Prospect','Customer','','crm']);
+ eq(JSON.parse(JSON.stringify(A({action:'move',op:'order',personId:'a',oid:'crmX',markCustomer:true},'hq'))),{ok:true,dup:true});eq(pu.length,3);
+ A({action:'move',op:'order',personId:'w',oid:'crmY',date:'2026-12-02',markCustomer:true},'hq');
+ eq(x.S.people.d[3][2],'Warming Partner');eq(x.S.people.d[3][4],'2026-12-20','an older order does not move lastOrder back');
+ eq(A({action:'move',op:'order',personId:'nobody',oid:'crmZ'},'hq').error,'not-found');eq(x.S.purchases.d.length,4)});
+t('crmOp_ order on an empty purchases tab writes the header first',function(){
+ var x=sheetCtx();seedSheet(x);delete x.S.purchases;var A=x.G('crmAction_');
+ ok(A({action:'move',op:'order',personId:'a',oid:'crmQ'},'hq').ok);eq(x.S.purchases.d[0],['id','pid','date','product','qty','days','gv','amount','note','src']);eq(x.S.purchases.d[1][0],'crmQ')});
+
+console.log(pass+' passed, '+fail+' failed');
+if(fail)process.exit(1);
