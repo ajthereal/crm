@@ -275,6 +275,22 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 @media (hover:hover){.mini:hover{background:var(--canvas)}}
 .mini .pname{font-size:15.5px}
 .mini .why{font-size:13px;margin-top:3px}
+/* drag and drop: a held card leaves a dimmed copy behind, a lifted copy follows the finger, the column under it lights up in its colour */
+.col .mini{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.mini.drag-src{opacity:.35}
+.drag-ghost{position:fixed;left:0;top:0;z-index:70;margin:0;pointer-events:none;background:var(--surface);border-radius:16px;
+ box-shadow:var(--float),0 0 0 1px var(--line);transform-origin:center;will-change:transform;animation:lift .16s var(--ease)}
+@keyframes lift{from{box-shadow:0 0 0 1px var(--line)}}
+html.dragging,html.dragging *{-webkit-user-select:none;user-select:none;cursor:grabbing}
+.col{transition:box-shadow .14s var(--ease),background-color .14s var(--ease)}
+.col.drop-on{box-shadow:inset 0 0 0 2px var(--c);background:var(--sunken)}
+.funnel button.drop-on{box-shadow:inset 0 0 0 2px var(--c);transform:scale(1.03)}
+@supports (background:color-mix(in srgb,red 10%,blue)){
+ .col.drop-on{background:color-mix(in srgb,var(--c) 12%,var(--sunken))}
+ .funnel button.drop-on{background:color-mix(in srgb,var(--c) 14%,var(--surface))}}
+.dragging .funnel button{transition:box-shadow .16s var(--ease),transform .16s var(--ease),background-color .16s var(--ease)}
+.dnd-hint{margin:0 2px 4px}
+@media (prefers-reduced-motion:reduce){.drag-ghost{animation:none}.funnel button.drop-on{transform:none}}
 .linkb{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--tint);font-weight:600;font-size:14px}
 @media (hover:hover){.linkb:hover{text-decoration:underline;text-underline-offset:3px}}
 .col>.linkb,.stack>.linkb{width:100%;justify-content:center}

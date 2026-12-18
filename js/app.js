@@ -53,6 +53,8 @@ function refresh(quiet){
 
 /* ---------- shell ---------- */
 function render(){
+ /* while a card is held for drag and drop, wait: redrawing would pull the card out from under the finger */
+ if(DRAG){DRAG.dirty=true;return}
  var nav=document.getElementById('nav'),main=document.getElementById('main');
  nav.innerHTML='<div class="brand mark" translate="no">'+MARK+'<span>CRM</span></div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
   '<div class="foot">'+updTag()+'</div>';
@@ -120,7 +122,7 @@ function capList(key,arr,fn){
  if(arr.length>COLCAP)o+='<button class="linkb" data-act="colall" data-v="'+key+'">'+(all?'Show fewer':'Show all '+arr.length)+'</button>';
  return o}
 /* a pipeline column: k = its key (and colour), body = its rows ('' shows the empty line), after = anything under the rows */
-function col(k,title,n,sub,body,after,emptyTxt){return '<section class="col p-'+k+(UI.pcol===k?' on':'')+'" aria-label="'+h(title)+'"><div class="col-h"><h2><i aria-hidden="true"></i>'+h(title)+(sub?'<small>'+h(sub)+'</small>':'')+'</h2><b>'+n+'</b></div>'+
+function col(k,title,n,sub,body,after,emptyTxt){return '<section class="col p-'+k+(UI.pcol===k?' on':'')+'" data-col="'+k+'" aria-label="'+h(title)+'"><div class="col-h"><h2><i aria-hidden="true"></i>'+h(title)+(sub?'<small>'+h(sub)+'</small>':'')+'</h2><b>'+n+'</b></div>'+
  (body?'<div class="stack">'+body+'</div>':'<div class="empty">'+h(emptyTxt||'No one here yet.')+'</div>')+(after||'')+'</section>'}
 function funnel(items){if(!items.some(function(x){return x[0]===UI.pcol}))UI.pcol=items[0][0];
  return '<div class="funnel" role="group" aria-label="Column" style="--n:'+items.length+'">'+items.map(function(x){return '<button class="p-'+x[0]+'" data-act="pcol" data-v="'+x[0]+'" aria-pressed="'+(UI.pcol===x[0])+'"><b>'+x[2]+'</b><span>'+h(x[1])+'</span></button>'}).join('')+'</div>'}
@@ -128,6 +130,7 @@ function openMini(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),false)}
 function renderPipeline(){
  var P=pipeline(M),c=P.cust,b=P.build;
  var o=header('Pipeline',monthName(P.ym));
+ o+='<p class="note dnd-hint">Hold a card, then drag it to another column'+(PHONE&&PHONE.matches?' or onto a column button at the top':'')+' to change the stage.</p>';
  o+='<div class="segc" role="group" aria-label="Track"><button data-act="track" data-v="cust" aria-pressed="'+(UI.track==='cust')+'">Customers <em>'+c.closed.length+'</em></button><button data-act="track" data-v="build" aria-pressed="'+(UI.track==='build')+'">Builders <em>'+b.partners.length+'</em></button></div>';
  var nd=noData();if(nd)return o+nd;
  if(UI.track==='build'){
@@ -270,6 +273,14 @@ SHEETS.person=function(st){
  o+=fld('Orders',O.length?O.slice(0,12).map(function(x){return '<div class="tl"><small>'+h(fmtD(x.date,TODAY)||'No date')+'</small> · '+h(x.product||(x.src==='seed'?'Order (from last order date)':'Order'))+(Number(x.qty)>1?' x'+h(x.qty):'')+(x.amount?' · '+h(fmtRp(x.amount)):'')+'</div>'}).join('')+(O.length>12?'<p class="note">'+(O.length-12)+' older orders not shown.</p>':''):'<p class="note">No orders logged.</p>');
  return o};
 
+/* drag and drop onto Presented or Closed: which stage */
+SHEETS.dmove=function(st){
+ var p=person(st.id);if(!p)return null;
+ var o='<h2 id="shT">Move '+h(nameOf(p))+' to '+h(DROP_NAME[st.col]||st.col)+'</h2><p class="lead">Now in '+h(p.stage||'no stage')+'. Pick the stage.</p>';
+ o+='<div class="btns" style="margin-top:18px">'+st.opts.map(function(s){return '<button class="btn" data-act="dpick" data-v="'+h(s)+'">'+h(s)+'</button>'}).join('')+'</div>';
+ if(st.col==='pres'&&st.opts.indexOf('Warming Partner')>-1)o+='<p class="note">Warming Partner shows under Builders.</p>';
+ return o+'<button class="btn alt" data-act="close">Cancel</button>'};
+
 SHEETS.contact=function(st){
  var p=person(st.id);if(!p)return null;
  return '<h2 id="shT">Add phone or IG</h2><p class="lead">'+h(nameOf(p))+'</p>'+
@@ -339,6 +350,80 @@ function countTap(id,how){
  if(!M||TAPPED[TODAY+'|'+id])return;
  var b=tapOp(M,id,how,TODAY);if(!b)return;
  TAPPED[TODAY+'|'+id]=1;enqueue(b,'Counted as a chat',true)}
+/* ---------- drag and drop on the Pipeline ----------
+   Touch: hold a card about 350ms to pick it up (moving more than 8px before that scrolls the page as usual), drag it onto
+   another column, or on iPhone onto a column button at the top, and let go. Mouse or trackpad: press and drag.
+   A drop on the card's own column, or outside any column, changes nothing. The move is saved like the person sheet's
+   Move buttons (queued, shown at once, put back with the reason if Apps Script refuses), with free:true (needs crm:4). */
+var DRAG=null,DRAG_END=0,HOLD_MS=350,SLOP=8;
+var DRAG_OLD='Drag and drop needs the new CRM script. Paste it in Apps Script and make a new deployment (see Settings > Setup), then try again.';
+function dragSrc(t){return t&&t.closest?t.closest('.col[data-col] .mini[data-id]'):null}
+function dragStart(src,x,y,mouse){
+ if(DRAG||SH||UI.tab!=='pipeline')return;
+ var c=src.closest('.col[data-col]');if(!c)return;
+ DRAG={src:src,id:pid(src),from:c.getAttribute('data-col'),x0:x,y0:y,x:x,y:y,on:false,mouse:!!mouse,t:null,k:'',dirty:false,raf:0,g:null};
+ /* a finger lifts the card after a hold; a mouse or trackpad lifts it once it moves (see dragMove), so a slow click is still a click */
+ if(!mouse)DRAG.timer=setTimeout(dragLift,HOLD_MS)}
+function dragLift(){
+ var d=DRAG;if(!d||d.on)return;clearTimeout(d.timer);
+ if(!d.src.isConnected){dragStop();return}
+ var r=d.src.getBoundingClientRect(),g=d.src.cloneNode(true);
+ d.on=true;d.dx=d.x0-r.left;d.dy=d.y0-r.top;
+ g.removeAttribute('data-act');g.removeAttribute('data-id');g.className='mini drag-ghost';g.setAttribute('aria-hidden','true');g.style.width=r.width+'px';
+ document.body.appendChild(g);d.g=g;
+ d.src.classList.add('drag-src');document.documentElement.classList.add('dragging');
+ try{if(navigator.vibrate)navigator.vibrate(10)}catch(e){}
+ /* start the Apps Script version check now (it only asks when the version is not known), so the drop is quick */
+ dragReady(d.id).catch(function(){});
+ dragPos();dragHit();d.raf=requestAnimationFrame(dragScroll)}
+function dragPos(){var d=DRAG;d.g.style.transform='translate3d('+Math.round(d.x-d.dx)+'px,'+Math.round(d.y-d.dy)+'px,0) scale(1.03)'}
+/* the column (or iPhone column button) under the finger; the card's own column is not a target */
+function dragHit(){
+ var d=DRAG,el=document.elementFromPoint(d.x,d.y),t=null,k='';
+ if(el){var f=el.closest('.funnel button[data-v]');if(f){t=f;k=f.getAttribute('data-v')}else{var c=el.closest('.col[data-col]');if(c){t=c;k=c.getAttribute('data-col')}}}
+ if(k===d.from){t=null;k=''}
+ if(t!==d.t){if(d.t)d.t.classList.remove('drop-on');if(t)t.classList.add('drop-on');d.t=t}
+ d.k=k}
+/* true while a card is held (the caller then stops the page from scrolling) */
+function dragMove(x,y){
+ var d=DRAG;if(!d)return false;d.x=x;d.y=y;
+ if(!d.on){
+  if(Math.abs(x-d.x0)<=SLOP&&Math.abs(y-d.y0)<=SLOP)return false;
+  if(!d.mouse){dragStop();return false} /* a finger that moves first is scrolling */
+  dragLift();if(!DRAG||!DRAG.on)return false}
+ dragPos();dragHit();return true}
+/* near the top or bottom edge the page scrolls by itself (on iPhone #main scrolls, on iPad the window) */
+function dragScroll(){
+ var d=DRAG;if(!d||!d.on)return;
+ var H=window.innerHeight,zt=80,zb=PHONE&&PHONE.matches?130:80,v=0;
+ if(d.y<zt)v=-Math.ceil((zt-Math.max(0,d.y))/zt*14);else if(d.y>H-zb)v=Math.ceil((Math.min(H,d.y)-(H-zb))/zb*14);
+ if(v){var el=scroller();if(el)el.scrollTop+=v;else window.scrollBy(0,v);dragHit()}
+ d.raf=requestAnimationFrame(dragScroll)}
+/* tidy up; returns the drag if a card was held */
+function dragStop(){
+ var d=DRAG;if(!d)return null;DRAG=null;clearTimeout(d.timer);cancelAnimationFrame(d.raf);
+ if(d.g)d.g.remove();if(d.t)d.t.classList.remove('drop-on');d.src.classList.remove('drag-src');document.documentElement.classList.remove('dragging');
+ if(d.on)DRAG_END=Date.now();
+ /* a redraw that waited: now after a drag, a moment later after a tap (so the tap still reaches its card) */
+ if(d.dirty){if(d.on)render();else setTimeout(render,400)}
+ return d.on?d:null}
+function dragEnd(){var d=dragStop();if(d&&d.k){try{dropOn(d.id,d.k)}catch(err){console.error(err);toast('Not moved: '+String(err&&err.message||err).slice(0,120))}}}
+function dropOn(id,k){
+ var p=person(id);if(!p){toast('That person is not in your list any more. Refresh to update.');return}
+ var st=String(p.stage||''),opts=dropTargets(k,st);
+ if(!opts.length){toast(nameOf(p)+' is already in '+(st||'no stage')+'.');return}
+ var slow=setTimeout(function(){toast('Checking your Apps Script…')},500);
+ dragReady(id).then(function(ok){
+  clearTimeout(slow);
+  if(!ok){toast(DRAG_OLD);return}
+  var q=person(id);if(!q){toast('That person is not in your list any more. Refresh to update.');return}
+  if(String(q.stage||'')!==st){toast(nameOf(q)+' is in '+(q.stage||'no stage')+' now. Try again.');return}
+  if(dropAsks(k))openSheet('dmove',{id:id,col:k,from:st,opts:opts});else moveFree(q,opts[0])},
+  function(e){clearTimeout(slow);toast('Not moved. Could not check your Apps Script: '+why(e))})}
+function moveFree(p,to){
+ if(!freeOk(p.stage,to)){toast(nameOf(p)+' cannot be moved to '+to+' here.');return}
+ send({action:'move',personId:String(p.id),from:String(p.stage||''),toStage:to,free:true},nameOf(p)+' moved to '+to)}
+
 var ACT={
  tab:function(a){UI.tab=a.getAttribute('data-v');UI.showAll=false;saveUI();render();scrollTop0()},
  refresh:function(){refresh()},
@@ -395,6 +480,10 @@ var ACT={
   send({action:'move',op:'set',from:'__op__',personId:st.id,set:set},(f==='hot'?'Hot ':'Waiting ')+(on?'off':'on'));drawSheet()},
  pmove:function(a){var p=person(SH.st.id),to=a.getAttribute('data-v');if(!p)return;send({action:'move',personId:String(p.id),from:String(p.stage||''),toStage:to},nameOf(p)+' moved to '+to);syncSt();drawSheet()},
  pnoask:function(){SH.st.no=!SH.st.no;drawSheet()},
+ dpick:function(a){var st=SH.st,p=person(st.id),to=a.getAttribute('data-v');closeSheet();
+  if(!p){toast('That person is not in your list any more. Refresh to update.');return}
+  if(String(p.stage||'')!==st.from){toast(nameOf(p)+' is in '+(p.stage||'no stage')+' now. Try again.');return}
+  moveFree(p,to)},
  pno:function(a){var p=person(SH.st.id);if(!p)return;SH.st.no=false;send({action:'no',personId:String(p.id),from:String(p.stage||''),reason:a.getAttribute('data-v')},nameOf(p)+' moved to Not now');syncSt();drawSheet()},
  psrc:function(a){var p=person(SH.st.id),v=a.getAttribute('data-v');if(!p)return;if(p.source===v)v='';send({action:'move',op:'set',from:'__op__',personId:String(p.id),set:{source:v}},v?'Source set to '+v:'Source cleared');drawSheet()},
  ssrc:function(a){var p=person(SH.st.id),v=a.getAttribute('data-v');if(!p)return;closeSheet();send({action:'move',op:'set',from:'__op__',personId:String(p.id),set:{source:v}},v?nameOf(p)+': '+v:'Source cleared')},
@@ -433,12 +522,18 @@ var ACT={
  ping:function(){
   var st=SH.st;if(!connected()){st.pingMsg=why(new Error('nosync'));st.pingOk='bad';drawSheet();return}
   st.busy='ping';st.pingMsg='';drawSheet();
-  pingScript(M.people[0]?String(M.people[0].id):'x').then(function(r){st.pingMsg=r==='ok'?'Up to date. The CRM app can save to your Sheet.':'Needs the CRM update. Follow the 3 steps above.';st.pingOk=r==='ok'?'ok':'bad';if(r==='ok'&&Q.some(function(x){return x.block}))retryBlocked()},
+  scriptVersion(M.people[0]?String(M.people[0].id):'x').then(function(v){
+   st.pingMsg=v>=DRAG_VER?'Up to date (version '+v+'). The CRM app can save to your Sheet, drag and drop included.':
+    v>=3?'Version '+v+'. Saving works, but drag and drop on the Pipeline needs version '+DRAG_VER+'. Follow the 3 steps above.':
+    'Needs the CRM update (version '+DRAG_VER+'). Follow the 3 steps above.';
+   st.pingOk=v>=DRAG_VER?'ok':'bad';if(v>=3&&Q.some(function(x){return x.block}))retryBlocked()},
    function(e){st.pingMsg=why(e);st.pingOk='bad'}).then(function(){st.busy='';if(SH&&SH.st===st)drawSheet()})},
  qretry:function(){retryBlocked();render()},
  qdiscard:function(){if(!confirm('Discard '+plural(Q.length,'change')+' that are not in the Sheet yet?'))return;discardQueue();toast('Waiting changes discarded.');if(SH&&SH.kind==='settings')drawSheet()}
 };
 document.addEventListener('click',function(e){
+ /* the click a browser may send after a drag ends is not a tap */
+ if(DRAG||Date.now()-DRAG_END<500){if(e.target.closest&&e.target.closest('#main')){e.preventDefault();e.stopPropagation();return}}
  var m=e.target.closest('a[data-m]');if(m){var mid=pid(m),how=m.getAttribute('data-m');UI.method[mid]=how;
   /* no preventDefault: the link still opens WhatsApp or Instagram. The count is saved now (before the app is suspended); the redraw waits. */
   try{countTap(mid,how)}catch(err){console.error(err);toast('This chat was not counted: '+String(err&&err.message||err).slice(0,120))}return}
@@ -454,7 +549,37 @@ document.addEventListener('input',function(e){
  else if(k==='q'&&SH.kind==='order'){var o=document.getElementById('ores');if(o)o.innerHTML=pickRes(el.value)}
  else if(k==='amount'){var v=document.getElementById('amtv');if(v)v.textContent=num(el.value)?fmtRp(num(el.value)):'Leave empty if you do not know.'}
  else if(k==='nd'&&SH.kind==='done'){drawSheet()}});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&SH)closeSheet()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){if(DRAG){dragStop();return}if(SH)closeSheet()}});
+/* drag and drop: touch (iPhone, iPad) and mouse or trackpad. The touch listeners sit on #main, which never changes, and
+   touchmove is not passive so it can stop the page from scrolling, but it only does that while a card is held. */
+(function(){
+ var main=document.getElementById('main');
+ main.addEventListener('touchstart',function(e){
+  if(e.touches.length!==1){if(DRAG)dragStop();return}
+  var s=dragSrc(e.target);if(s)dragStart(s,e.touches[0].clientX,e.touches[0].clientY,false)},{passive:true});
+ main.addEventListener('touchmove',function(e){
+  if(!DRAG)return;var t=e.touches[0];if(!t)return;
+  if(dragMove(t.clientX,t.clientY)&&e.cancelable)e.preventDefault()},{passive:false});
+ main.addEventListener('touchend',function(e){
+  if(!DRAG)return;var on=DRAG.on;
+  if(on&&e.cancelable)e.preventDefault(); /* no click on the card after a drop */
+  if(on)dragEnd();else dragStop()},{passive:false});
+ main.addEventListener('touchcancel',function(){if(DRAG)dragStop()});
+ /* iOS: no callout or text selection on a held card (CSS does the same); Android and desktop: no context menu */
+ main.addEventListener('contextmenu',function(e){if(DRAG||dragSrc(e.target))e.preventDefault()});
+ main.addEventListener('pointerdown',function(e){
+  if(e.pointerType!=='mouse'||e.button!==0)return;
+  var s=dragSrc(e.target);if(s)dragStart(s,e.clientX,e.clientY,true)});
+ window.addEventListener('pointermove',function(e){
+  if(!DRAG||!DRAG.mouse)return;if(dragMove(e.clientX,e.clientY))e.preventDefault()});
+ window.addEventListener('pointerup',function(e){
+  if(!DRAG||!DRAG.mouse)return;if(DRAG.on){DRAG.x=e.clientX;DRAG.y=e.clientY;dragHit();dragEnd()}else dragStop()});
+ window.addEventListener('pointercancel',function(e){if(DRAG&&DRAG.mouse)dragStop()});
+ /* a scroll while waiting for the hold (momentum, or the finger moved) is not a hold; leaving the app drops nothing */
+ main.addEventListener('scroll',function(){if(DRAG&&!DRAG.on)dragStop()},{passive:true});
+ window.addEventListener('scroll',function(){if(DRAG&&!DRAG.on)dragStop()},{passive:true});
+ document.addEventListener('visibilitychange',function(){if(document.hidden&&DRAG)dragStop()});
+})();
 document.addEventListener('visibilitychange',function(){
  if(document.hidden)return;
  if(UPD.wait&&!SH){reloadForUpdate();return}

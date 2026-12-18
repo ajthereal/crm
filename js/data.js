@@ -4,7 +4,7 @@
    on this device until Apps Script says it saved them. */
 'use strict';
 var CFG={url:'',token:''};
-var K={cfg:'crm-cfg',cache:'crm-cache',queue:'crm-queue',ui:'crm-ui'};
+var K={cfg:'crm-cfg',cache:'crm-cache',queue:'crm-queue',ui:'crm-ui',ver:'crm-ver'};
 var TABS=['people','purchases','touchlog','stagelog','crmcfg','teamdata'];
 /* teamErr: why the teamdata tab (GSV) did not come back, or '' ; teamWait: no copy of it on this device yet */
 var D={base:null,at:0,err:'',warn:'',loading:0,offline:0,teamErr:'',teamWait:1};
@@ -152,8 +152,21 @@ function saveCfgTab(c){
  return once().catch(function(e){if(e.code==='stale')return once();throw e}).then(function(out){
   if(D.base){D.base.crmcfg=out;lsSet(K.cache,{at:D.at,tabs:D.base})}return out})}
 
-/* ---------- Check Apps Script: a harmless op. The old crm file answers with its "not __op__" message; one before Add phone or IG says crm:2. ---------- */
-function pingScript(anyId){
+/* ---------- Check Apps Script: a harmless op. The old crm file answers with its "not __op__" message; one before Add phone or IG says crm:2,
+   one before drag and drop crm:3. The version is kept on this device (for this Apps Script link), so drag and drop works offline too. ---------- */
+function scriptVersion(anyId){
  if(!connected())return Promise.reject(new Error('nosync'));
- return postJSON({action:'move',op:'ping',from:'__op__',personId:anyId||'x'}).then(function(j){return scriptUpToDate(j)?'ok':'old'},function(e){
-  if(isOld(e)||e.code==='not-found'||e.code==='changed')return 'old';throw e})}
+ return postJSON({action:'move',op:'ping',from:'__op__',personId:anyId||'x'}).then(function(j){var v=scriptVer(j);noteVer(v);return v},function(e){
+  if(isOld(e)||e.code==='not-found'||e.code==='changed'){noteVer(0);return 0}throw e})}
+function pingScript(anyId){return scriptVersion(anyId).then(function(v){return v>=3?'ok':'old'})}
+function noteVer(v){lsSet(K.ver,{url:CFG.url,v:v,at:Date.now()})}
+/* the last version a ping answered for this link, or -1 when not known */
+function knownVer(){var s=lsGet(K.ver,null);return s&&s.url===CFG.url&&s.v>=0?+s.v:-1}
+/* drag and drop needs crm:4. Known 4 or more: yes at once. Otherwise ask Apps Script (one ping at a time; an answer under 4
+   is trusted for 15 seconds, so a drag right after a drop does not ping again). Resolves true or false; rejects when it can't ask. */
+var VERP=null,VERNO=0;
+function dragReady(anyId){
+ if(knownVer()>=DRAG_VER)return Promise.resolve(true);
+ if(knownVer()>-1&&Date.now()-VERNO<15000)return Promise.resolve(false);
+ if(!VERP)VERP=scriptVersion(anyId).then(function(v){VERP=null;if(v<DRAG_VER)VERNO=Date.now();return v>=DRAG_VER},function(e){VERP=null;throw e});
+ return VERP}

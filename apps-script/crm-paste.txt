@@ -11,6 +11,7 @@
 //   (append only, never overwritten). New people get the date they were added (column added).
 // - GET ?name=funnel&key=<widget key> answers the funnel numbers and the next people to follow up (for the widget).
 // - POST {action:'move'|'no', key, personId, ...} moves one person up the funnel or marks a no, from the widget.
+//   With the HQ secret code, {action:'move', free:true, toStage, from} moves to any stage (CRM app drag and drop; crm:4).
 // - POST {action:'move', op:'set'|'order'|'ping', token, ...} is the CRM app: it changes only whitelisted people fields
 //   (next step, next date, last contact, source, hot, waiting, noReason), appends one touchlog line, or appends one order
 //   to purchases (an order sent twice is saved once). It needs the HQ secret code, never the widget key.
@@ -48,6 +49,8 @@ function crmAddMonths_(iso, n) {
   return crmIso_(Math.floor(Date.UTC(ty, tm, Math.min(d, dim)) / 864e5));
 }
 function crmUp_(stage) { return (CRM_UP[stage] || []).slice(); }
+// Drag and drop in the CRM app (b.free): any stage except Not Now (that needs a reason), Merged and the stage they are in now.
+function crmFreeOk_(from, to) { return CRM_STAGES.indexOf(to) > -1 && to !== 'Not Now' && to !== 'Merged' && to !== from; }
 // Same phone rule as phone_() in apps-script.gs.
 function crmPhone_(v) {
   const d = String(v == null ? '' : v).replace(/\D/g, '');
@@ -156,6 +159,15 @@ function crmApply_(row, b, today) {
   if (b.from != null && b.from !== '' && String(b.from) !== from) return { error: 'changed', stage: from, message: name + ' is in ' + (from || 'no stage') + ' now, not ' + b.from + '. Refresh and try again.' };
   const set = {};
   let to, reason = '';
+  // Drag and drop (b.free): any stage crmFreeOk_ allows; the rest is the same as a move up (dates, stagelog line).
+  if (b.action === 'move' && b.free === true) {
+    to = String(b.toStage == null ? '' : b.toStage);
+    if (!crmFreeOk_(from, to)) return { error: 'bad-stage', message: name + ' cannot be moved from ' + (from || 'no stage') + ' to ' + (to || 'no stage') + '.' };
+    set.stage = to; set.lastContact = today; set.noReason = '';
+    const fnd = crmDate_(row.nextDate);
+    if (!fnd || fnd <= today) set.nextDate = crmAddDays_(today, CRM_CAD[to] || 14);
+    return { set: set, line: { date: today, personId: String(row.id || ''), name: String(row.name || ''), from: from, to: to, reason: '', via: b.via || 'widget' } };
+  }
   if (b.action === 'move') {
     const ups = crmUp_(from);
     if (b.toStage != null && b.toStage !== '') {
@@ -330,7 +342,8 @@ function crmAction_(b, via) {
     if (idc > -1 && pidv) for (let r = 1; r < vals.length; r++) if (String(vals[r][idc]) === pidv) { ri = r; break; }
     if (ri < 0) return { error: 'not-found', message: 'This person is not in the people tab any more. Refresh the widget.' };
     const row = {}; h.forEach((k, i) => { if (k) row[k] = String(vals[ri][i]); });
-    const res = crmApply_(row, { action: b.action, toStage: b.toStage, from: b.from, reason: b.reason, via: via }, today);
+    // free (drag and drop) only with the HQ secret code, never with the widget key
+    const res = crmApply_(row, { action: b.action, toStage: b.toStage, from: b.from, reason: b.reason, via: via, free: b.free === true && via === 'hq' }, today);
     if (res.error) return res;
     backup_('people');
     Object.keys(res.set).forEach(k => {
@@ -380,7 +393,7 @@ function crmOp_(b) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const op = String(b.op || ''), today = crmToday_(), pid = String(b.personId == null ? '' : b.personId);
-    if (op === 'ping') return { ok: true, crm: 3 };
+    if (op === 'ping') return { ok: true, crm: 4 };
     if (op === 'set') {
       const v = crmSetFields_(b.set);
       if (v.error) return v;

@@ -1,16 +1,17 @@
 /* Test server for the CRM app, no dependencies.
-   node tests/mock-server.js [--old] [--nobatch] [--port=8787]
+   node tests/mock-server.js [--old] [--v3] [--nobatch] [--port=8787]
    - http://localhost:8787/crm/  serves this repo (the app)
    - http://localhost:8787/exec  acts like the Apps Script web app, with made-up people in memory (secret code: demo)
    --old      acts like the Apps Script before the CRM update: op set/order/ping answer the old "not __op__" error
+   --v3       acts like the crm script before drag and drop (ping says crm:3, free moves are refused)
    --nobatch  acts like an older Apps Script without names= (the app then reads the tabs one by one)
-   Switch at runtime: GET /__mock?old=1 or ?old=0, GET /__mock?reset=1 for fresh data, GET /__mock?fail=1 to make the next request fail.
+   Switch at runtime: GET /__mock?old=1 or ?old=0, ?v3=1 or ?v3=0, GET /__mock?reset=1 for fresh data, GET /__mock?fail=1 to make the next request fail.
    The op rules come from apps-script/crm.gs itself (loaded with vm), so the mock and the real script agree. Made-up names only. */
 'use strict';
 var http=require('http'),fs=require('fs'),path=require('path'),vm=require('vm'),url=require('url');
 var ROOT=path.join(__dirname,'..');
 var ARGS=process.argv.slice(2);
-var OPT={old:ARGS.indexOf('--old')>-1,nobatch:ARGS.indexOf('--nobatch')>-1,port:+((ARGS.filter(function(a){return a.indexOf('--port=')===0})[0]||'').slice(7))||+process.env.PORT||8787,fail:0};
+var OPT={old:ARGS.indexOf('--old')>-1,nobatch:ARGS.indexOf('--nobatch')>-1,v3:ARGS.indexOf('--v3')>-1,port:+((ARGS.filter(function(a){return a.indexOf('--port=')===0})[0]||'').slice(7))||+process.env.PORT||8787,fail:0};
 var TOKEN='demo';
 
 /* ---- crm.gs pure helpers ---- */
@@ -101,13 +102,13 @@ function action(b){
  if(b.op&&!OPT.old)return op(b,today,pid);
  var row=findRow(pid);
  if(!row)return {error:'not-found',message:'This person is not in the people tab any more. Refresh the widget.'};
- var res=crmApply_(row,{action:b.action,toStage:b.toStage,from:b.from,reason:b.reason,via:'hq'},today);
+ var res=crmApply_(row,{action:b.action,toStage:b.toStage,from:b.from,reason:b.reason,via:'hq',free:b.free===true&&!OPT.v3},today);
  if(res.error)return JSON.parse(JSON.stringify(res));
  Object.keys(res.set).forEach(function(k){row[k]=String(res.set[k])});
  tab('stagelog').push(JSON.parse(JSON.stringify(res.line)));
  return {ok:true,person:{id:res.line.personId,name:res.line.name,from:res.line.from,to:res.line.to}}}
 function op(b,today,pid){
- if(b.op==='ping')return {ok:true,crm:3};
+ if(b.op==='ping')return {ok:true,crm:OPT.v3?3:4};
  if(b.op==='set'){
   var v=crmSetFields_(b.set);if(v.error)return JSON.parse(JSON.stringify(v));
   var row=findRow(pid);if(!row||row.stage==='Merged')return {error:'not-found',message:'This person is not in the people tab any more. Refresh and try again.'};
@@ -148,8 +149,8 @@ var server=http.createServer(function(req,res){
   if(req.method==='POST'){var body='';req.on('data',function(c){body+=c});req.on('end',function(){var b;try{b=JSON.parse(body)}catch(e){return json(res,{error:'bad-request'})}
    setTimeout(function(){try{json(res,doPost(b))}catch(e){json(res,{error:'server',message:String(e)})}},150)});return}
   return send(res,405,'text/plain','')}
- if(p==='/__mock'){if('old' in u.query)OPT.old=u.query.old==='1';if('nobatch' in u.query)OPT.nobatch=u.query.nobatch==='1';if(u.query.reset)seed();if(u.query.fail)OPT.fail=+u.query.fail||1;
-  return json(res,{old:OPT.old,nobatch:OPT.nobatch,people:DB.people.length,purchases:DB.purchases.length,touchlog:DB.touchlog.length,stagelog:DB.stagelog.length,crmcfg:DB.crmcfg})}
+ if(p==='/__mock'){if('old' in u.query)OPT.old=u.query.old==='1';if('nobatch' in u.query)OPT.nobatch=u.query.nobatch==='1';if('v3' in u.query)OPT.v3=u.query.v3==='1';if(u.query.reset)seed();if(u.query.fail)OPT.fail=+u.query.fail||1;
+  return json(res,{old:OPT.old,nobatch:OPT.nobatch,v3:OPT.v3,people:DB.people.length,purchases:DB.purchases.length,touchlog:DB.touchlog.length,stagelog:DB.stagelog.length,crmcfg:DB.crmcfg})}
  if(p==='/'||p==='/crm'){res.writeHead(302,{Location:'/crm/'});return res.end()}
  if(p.indexOf('/crm/')!==0)return send(res,404,'text/plain','Not found');
  var rel=p.slice(5)||'index.html',file=path.normalize(path.join(ROOT,rel));

@@ -296,6 +296,31 @@ t('doneSet: waiting keeps the next step, hides for 2 days; a real result clears 
  L.applyOp(T,{action:'move',op:'set',personId:'a',set:L.doneSet(p,{result:L.WAIT_CHOICE},TD)},TD);
  eq(T.people[0].nextAction,'Send the video');ok(L.isWaiting(T.people[0],TD));ok(!L.isWaiting(T.people[0],'2026-12-20'))});
 
+/* ---------- drag and drop on the Pipeline ---------- */
+t('dropTargets: each column\'s stages minus the one they are in; Presented and Closed ask which',function(){
+ eq(L.dropTargets('new','Relationship'),['Namelist']);eq(L.dropTargets('new','Namelist'),[]);
+ eq(L.dropTargets('talk','Prospect'),['Relationship']);
+ eq(L.dropTargets('pres','Relationship'),['Prospect','Closing','Warming Partner']);eq(L.dropTargets('pres','Closing'),['Prospect','Warming Partner']);
+ eq(L.dropTargets('closed','Closing'),['Customer','TRME Active','Partner']);eq(L.dropTargets('closed','Customer'),['TRME Active','Partner']);
+ eq(L.dropTargets('wp','Customer'),['Warming Partner']);eq(L.dropTargets('wp','Warming Partner'),[]);eq(L.dropTargets('partner','Warming Partner'),['Partner']);
+ eq(L.dropTargets('nope','Namelist'),[]);
+ eq(L.dropAsks('pres'),true);eq(L.dropAsks('closed'),true);eq(L.dropAsks('new'),false);eq(L.dropAsks('talk'),false);eq(L.dropAsks('wp'),false);eq(L.dropAsks('partner'),false)});
+t('freeOk: any stage but Not Now, Merged and the current one',function(){
+ ok(L.freeOk('Customer','Namelist'));ok(L.freeOk('Partner','Relationship'));ok(L.freeOk('','Prospect'));
+ ok(!L.freeOk('Prospect','Not Now'));ok(!L.freeOk('Prospect','Merged'));ok(!L.freeOk('Prospect','Prospect'));ok(!L.freeOk('Prospect','Boss'));ok(!L.freeOk('Prospect',''))});
+t('scriptVer and DRAG_VER: drag and drop needs crm:4',function(){
+ eq(L.DRAG_VER,4);eq(L.scriptVer({ok:true,crm:4}),4);eq(L.scriptVer({ok:true,crm:'3'}),3);eq(L.scriptVer({ok:true}),0);eq(L.scriptVer(null),0);eq(L.scriptVer({crm:'x'}),0)});
+t('applyOp free move (drag and drop): any stage back or forward, dates and stagelog like a move up',function(){
+ var T=tabs();
+ var r=L.applyOp(T,{action:'move',personId:'a',from:'Prospect',toStage:'Namelist',free:true,via:'hq'},TD);
+ ok(r.ok);eq(T.people[0].stage,'Namelist');eq(T.people[0].lastContact,TD);eq(T.people[0].nextDate,'2027-01-01');
+ eq(T.stagelog[0],{date:TD,personId:'a',name:'Ana',from:'Prospect',to:'Namelist',reason:'',via:'hq'});
+ ok(L.applyOp(T,{action:'move',personId:'a',from:'Namelist',toStage:'Partner',free:true},TD).ok);eq(T.people[0].stage,'Partner');
+ eq(L.applyOp(T,{action:'move',personId:'a',from:'Partner',toStage:'Not Now',free:true},TD).error,'bad-stage');
+ eq(L.applyOp(T,{action:'move',personId:'a',from:'Partner',toStage:'Partner',free:true},TD).error,'bad-stage');
+ eq(L.applyOp(T,{action:'move',personId:'a',from:'Closing',toStage:'Customer',free:true},TD).error,'changed','same from check');
+ eq(L.applyOp(T,{action:'move',personId:'a',from:'Partner',toStage:'Namelist'},TD).error,'bad-stage','without free only the next stages');
+ eq(T.stagelog.length,2)});
 /* ---------- crm.gs: pure helpers and the Sheet side on a fake Sheet ---------- */
 var src=fs.readFileSync(path.join(__dirname,'..','apps-script','crm.gs'),'utf8');
 t('crm-paste.txt is identical to crm.gs and keeps the Sheet ID',function(){
@@ -304,8 +329,10 @@ t('crm.gs keeps every function of the HQ crm file',function(){
  var hq=path.join(__dirname,'..','..','ajthereal','hq','crm.gs');if(!fs.existsSync(hq))return;
  var old=fs.readFileSync(hq,'utf8'),names=old.match(/^function [A-Za-z_]+\(/gm);
  names.forEach(function(n){ok(src.indexOf(n)>-1,n)});
- /* every original line except the header comment is still there, in order */
- var body=old.slice(old.indexOf('const CRM_SHEET_ID')).split('\n'),i=0,s2=src.split('\n');
+ /* every original line except the header comment is still there, in order. Changed on purpose: crmAction_ passes free
+    (drag and drop, HQ secret code only) on to crmApply_. */
+ var CHANGED=['    const res = crmApply_(row, { action: b.action, toStage: b.toStage, from: b.from, reason: b.reason, via: via }, today);'];
+ var body=old.slice(old.indexOf('const CRM_SHEET_ID')).split('\n').filter(function(line){return CHANGED.indexOf(line)<0}),i=0,s2=src.split('\n');
  body.forEach(function(line){while(i<s2.length&&s2[i]!==line)i++;ok(i<s2.length,'missing or moved: '+line.slice(0,80));i++})});
 function sheetCtx(today){
  var SHEETS={};
@@ -376,7 +403,7 @@ function seedSheet(x){
 t('crmAction_ routes ops: widget key refused, unknown op, ping',function(){
  var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
  eq(JSON.parse(JSON.stringify(A({action:'move',op:'set',personId:'a'},'widget'))),{error:'token',message:'The CRM app needs the HQ secret code.'});
- eq(JSON.parse(JSON.stringify(A({action:'move',op:'ping',from:'__op__'},'hq'))),{ok:true,crm:3});
+ eq(JSON.parse(JSON.stringify(A({action:'move',op:'ping',from:'__op__'},'hq'))),{ok:true,crm:4});
  eq(A({action:'move',op:'zap'},'hq').error,'bad-request');eq(x.ctx.unlocked,2,'the lock is always released')});
 t('crmOp_ set writes whitelisted cells as text, adds missing columns, appends one touchlog line',function(){
  var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
@@ -408,6 +435,24 @@ t('crmOp_ order appends once, sets lastOrder and Customer with a stagelog line',
 t('crmOp_ order on an empty purchases tab writes the header first',function(){
  var x=sheetCtx();seedSheet(x);delete x.S.purchases;var A=x.G('crmAction_');
  ok(A({action:'move',op:'order',personId:'a',oid:'crmQ'},'hq').ok);eq(x.S.purchases.d[0],['id','pid','date','product','qty','days','gv','amount','note','src']);eq(x.S.purchases.d[1][0],'crmQ')});
+
+t('crmApply_ free move mirrors the app; only the HQ secret code may send free',function(){
+ var A=C.G('crmApply_'),r=A({id:'a',name:'Ana',stage:'Customer',nextDate:'2026-12-30'},{action:'move',toStage:'Relationship',from:'Customer',free:true,via:'hq'},TD);
+ eq(JSON.parse(JSON.stringify(r)),{set:{stage:'Relationship',lastContact:TD,noReason:''},line:{date:TD,personId:'a',name:'Ana',from:'Customer',to:'Relationship',reason:'',via:'hq'}});
+ eq(A({id:'a',name:'Ana',stage:'Customer'},{action:'move',toStage:'Not Now',free:true},TD).error,'bad-stage');
+ eq(A({id:'a',name:'Ana',stage:'Customer'},{action:'move',toStage:'Merged',free:true},TD).error,'bad-stage');
+ eq(A({id:'a',name:'Ana',stage:'Customer'},{action:'move',toStage:'Customer',free:true},TD).error,'bad-stage');
+ eq(A({id:'a',name:'Ana',stage:'Customer'},{action:'move',toStage:'Prospect',from:'Closing',free:true},TD).error,'changed');
+ eq(A({id:'a',name:'Ana',stage:'Customer'},{action:'move',toStage:'Prospect',free:'true'},TD).error,'bad-stage','only a real true');
+ /* the same cases give the same answer in the app */
+ [['Customer','Relationship'],['Prospect','Namelist'],['Prospect','Not Now'],['Prospect','Prospect'],['Partner','Closing'],['Namelist','Merged']].forEach(function(c){
+  var a=L.applyMove({id:'a',name:'Ana',stage:c[0]},{action:'move',toStage:c[1],free:true},TD),b=A({id:'a',name:'Ana',stage:c[0]},{action:'move',toStage:c[1],free:true},TD);
+  eq(!!a.error,!!b.error,c.join('>'));if(!a.error)eq(JSON.parse(JSON.stringify(b.set)),a.set,c.join('>'))});
+ var x=sheetCtx();seedSheet(x);x.ctx.read_=function(){return []};var AC=x.G('crmAction_');
+ eq(AC({action:'move',personId:'a',from:'Prospect',toStage:'Namelist',free:true},'widget').error,'bad-stage','the widget key cannot move freely');
+ var ok2=JSON.parse(JSON.stringify(AC({action:'move',personId:'a',from:'Prospect',toStage:'Namelist',free:true},'hq')));
+ eq(ok2.ok,true);eq(ok2.person,{id:'a',name:'Ana',from:'Prospect',to:'Namelist'});eq(x.S.people.d[1][2],'Namelist');
+ eq(x.S.stagelog.d[1],[TD,'a','Ana','Prospect','Namelist','','hq'])});
 
 /* ---------- settle points by a day of the month ---------- */
 t('settleInfo: before, on and after the settle day; days left match the Scoreboard',function(){

@@ -293,6 +293,20 @@ function settleLine(si){
  return first+' · '+left}
 /* Check Apps Script: the CRM app needs crm:3 (Add phone or IG); crm:2 or no number is an older script */
 function scriptUpToDate(j){return !!j&&+j.crm>=3}
+/* the version a ping answered (0 when it has none) and the version drag and drop on the Pipeline needs */
+var DRAG_VER=4;
+function scriptVer(j){var v=j?+j.crm:0;return v>0?Math.floor(v):0}
+
+/* ---------- drag and drop on the Pipeline ---------- */
+/* the stages each column takes: one (move at once) or several (ask which). Presented's Warming Partner shows under Builders. */
+var DROP={'new':['Namelist'],talk:['Relationship'],pres:['Prospect','Closing','Warming Partner'],closed:['Customer','TRME Active','Partner'],wp:['Warming Partner'],partner:['Partner']};
+var DROP_NAME={'new':'New',talk:'Talking',pres:'Presented',closed:'Closed',wp:'Warming Partner',partner:'Partner'};
+/* a free move (drag and drop): any stage except Not Now (that needs a reason), Merged and the stage they are in. Same rule as crmFreeOk_ in crm.gs. */
+function freeOk(from,to){to=String(to==null?'':to);return STAGES.indexOf(to)>-1&&to!=='Not Now'&&to!=='Merged'&&to!==String(from||'')}
+/* the stages to offer when a card with this stage is dropped on column col: the column's stages minus the one they are in */
+function dropTargets(col,stage){return (DROP[col]||[]).filter(function(s){return freeOk(stage,s)})}
+/* does dropping on col ask which stage (more than one stage in that column)? */
+function dropAsks(col){return (DROP[col]||[]).length>1}
 /* Add phone or IG: the save counts only when Apps Script echoes this person with both phone and ig back */
 function contactSaved(j,pid){var p=j&&j.ok&&j.person;return !!p&&typeof p==='object'&&String(p.id)===String(pid)&&('phone' in p)&&('ig' in p)}
 /* chats on a day = how many different people have a touchlog line that day (local, not yet saved lines included) */
@@ -338,7 +352,8 @@ function applyMove(row,b,today){
  if(b.from!=null&&b.from!==''&&String(b.from)!==from)return {error:'changed',stage:from,message:name+' is in '+(from||'no stage')+' now, not '+b.from+'. Refresh and try again.'};
  if(b.action==='move'){
   var ups=(UP[from]||[]).slice();
-  if(b.toStage!=null&&b.toStage!==''){to=String(b.toStage);if(STAGES.indexOf(to)<0||ups.indexOf(to)<0)return {error:'bad-stage',message:name+' cannot move from '+(from||'no stage')+' to '+to+'.'}}
+  if(b.free===true){to=String(b.toStage==null?'':b.toStage);if(!freeOk(from,to))return {error:'bad-stage',message:name+' cannot be moved from '+(from||'no stage')+' to '+(to||'no stage')+'.'}}
+  else if(b.toStage!=null&&b.toStage!==''){to=String(b.toStage);if(STAGES.indexOf(to)<0||ups.indexOf(to)<0)return {error:'bad-stage',message:name+' cannot move from '+(from||'no stage')+' to '+to+'.'}}
   else{if(!ups.length)return {error:'no-next',message:name+' is already a '+from+'. There is no next stage.'};to=ups[0]}
   set.stage=to;set.lastContact=today;set.noReason='';
   var nd=pd(row.nextDate);if(!nd||nd<=today)set.nextDate=addD(today,CAD[to]||14);
@@ -392,4 +407,5 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
  powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
- phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved,updateAction:updateAction};
+ phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved,updateAction:updateAction,
+ DRAG_VER:DRAG_VER,scriptVer:scriptVer,DROP:DROP,DROP_NAME:DROP_NAME,freeOk:freeOk,dropTargets:dropTargets,dropAsks:dropAsks};
