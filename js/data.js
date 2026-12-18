@@ -119,10 +119,14 @@ function applySaved(b,j){
 function saveContact(pid,set){
  if(!connected())return Promise.reject(new Error('nosync'));
  var b={action:'move',op:'set',from:'__op__',personId:String(pid),set:{phone:String(set.phone||''),ig:String(set.ig||'')}};
- return postJSON(JSON.parse(JSON.stringify(b))).then(function(j){applySaved(b,j);D.offline=0;return j},function(e){if(isNet(e))D.offline=1;throw e})}
-var CONTACT_OLD="Your Apps Script doesn't have this update yet. Paste the new CRM script file to turn this on.";
-/* an Apps Script from before Add phone or IG refuses the phone and ig fields (bad-field), or op set altogether (the __op__ message) */
-function contactWhy(e){return e&&(e.code==='bad-field'||isOld(e))?CONTACT_OLD:why(e)}
+ return postJSON(JSON.parse(JSON.stringify(b))).then(function(j){
+  /* only a reply that echoes the phone and ig back counts as saved; anything else is an older Apps Script */
+  if(!contactSaved(j,b.personId)){var e=new Error('not-confirmed');e.api=1;e.code='not-confirmed';throw e}
+  applySaved(b,j);D.offline=0;return j},function(e){if(isNet(e))D.offline=1;throw e})}
+var CONTACT_OLD="Update the CRM Apps Script first. Paste the new CRM script and make a new deployment, then try again.";
+/* an Apps Script from before Add phone or IG refuses the phone and ig fields (bad-field), or op set altogether (the __op__ message),
+   or answers without confirming the save (not-confirmed) */
+function contactWhy(e){return e&&(e.code==='bad-field'||e.code==='not-confirmed'||isOld(e))?CONTACT_OLD:why(e)}
 function retryBlocked(){Q.forEach(function(x){x.block=''});saveQ();return flush()}
 function discardQueue(){Q=[];saveQ();if(typeof onData==='function')onData()}
 window.addEventListener('online',function(){flush()});
@@ -145,8 +149,8 @@ function saveCfgTab(c){
  return once().catch(function(e){if(e.code==='stale')return once();throw e}).then(function(out){
   if(D.base){D.base.crmcfg=out;lsSet(K.cache,{at:D.at,tabs:D.base})}return out})}
 
-/* ---------- Check Apps Script: a harmless op. The old crm file answers with its "not __op__" message. ---------- */
+/* ---------- Check Apps Script: a harmless op. The old crm file answers with its "not __op__" message; one before Add phone or IG says crm:2. ---------- */
 function pingScript(anyId){
  if(!connected())return Promise.reject(new Error('nosync'));
- return postJSON({action:'move',op:'ping',from:'__op__',personId:anyId||'x'}).then(function(j){return j&&j.crm>=2?'ok':'old'},function(e){
+ return postJSON({action:'move',op:'ping',from:'__op__',personId:anyId||'x'}).then(function(j){return scriptUpToDate(j)?'ok':'old'},function(e){
   if(isOld(e)||e.code==='not-found'||e.code==='changed')return 'old';throw e})}

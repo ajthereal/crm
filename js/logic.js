@@ -265,7 +265,19 @@ function scoreboard(M,ym){
   incomplete:ym<=HISTORY_START.slice(0,7)}}
 function todayStats(M){
  var t=M.today,ym=t.slice(0,7),s=scoreboard(M,ym);
- return {chatsToday:chatsOn(M,t),presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget}}
+ return {chatsToday:chatsOn(M,t),presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget,gsv:s.gsv,gsvTarget:s.gsvTarget}}
+/* Today's GSV cell: "6,412 / 10,000" and a bar of gsv/target (max 100%). No GSV row yet this month reads 0.
+   The team volume read failed (and no copy on this device), or it is still on its first read: a dash, never a broken cell. */
+function gsvCell(gsv,target,err,reading){
+ var tg=+target||0,has=gsv!=null&&isFinite(+gsv);
+ if(!has&&err)return {big:'–',of:'',label:'GSV unavailable',pct:0,win:false};
+ if(!has&&reading)return {big:'–',of:'',label:'Reading GSV…',pct:0,win:false};
+ var n=has?+gsv:0;
+ return {big:fmtN(n),of:fmtN(tg),label:'GSV this month',pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
+/* Check Apps Script: the CRM app needs crm:3 (Add phone or IG); crm:2 or no number is an older script */
+function scriptUpToDate(j){return !!j&&+j.crm>=3}
+/* Add phone or IG: the save counts only when Apps Script echoes this person with both phone and ig back */
+function contactSaved(j,pid){var p=j&&j.ok&&j.person;return !!p&&typeof p==='object'&&String(p.id)===String(pid)&&('phone' in p)&&('ig' in p)}
 /* chats on a day = how many different people have a touchlog line that day (local, not yet saved lines included) */
 function chatsOn(M,day){var s={},n=0;M.touch.forEach(function(x){if(x.date===day&&x.pid&&!s[x.pid]){s[x.pid]=1;n++}});return n}
 function touchedOn(M,pid,day){pid=String(pid);return M.touch.some(function(x){return x.pid===pid&&x.date===day})}
@@ -357,4 +369,4 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
  powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
- phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck};
+ phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved};

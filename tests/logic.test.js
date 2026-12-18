@@ -180,7 +180,7 @@ t('scoreboard: chats, presentations, new names, builders, orders without seed ro
  eq(s.conv,{newTalk:1,talkPres:1,presClosed:2,saidNo:1});
  eq(s.bySource.map(function(g){return g.source+':'+g.list.length}),['Instagram:2','Not set:2']);
  var n=L.scoreboard(mk(d),'2026-11');eq(n.presentations,1);eq(n.chats,1);eq(n.closeCount,1);
- eq(L.todayStats(mk(d)),{chatsToday:1,presentations:2,closes:4,closeTarget:10})});
+ eq(L.todayStats(mk(d)),{chatsToday:1,presentations:2,closes:4,closeTarget:10,gsv:null,gsvTarget:10000})});
 
 /* ---------- GSV from teamdata ---------- */
 t('gsvNum reads numbers and decimal-comma text',function(){
@@ -210,6 +210,25 @@ t('gsvFor: as-of = latest snap of his own account in that month, or a date in th
  eq(L.gsvFor([{type:'tov',period:'2026-10',scope:'personal',value:'3004,80',note:'per 31 Okt'}],'2026-10').asOf,'2026-10-31');
  eq(L.gsvFor([{type:'tov',period:'2026-09',scope:'personal',value:'3000,00',note:'PDF final'}],'2026-09'),{gsv:3000,asOf:''});
  eq(L.gsvFor([{type:'tov',period:'2026-11',scope:'personal',value:'3002,90',note:''},{type:'pv',period:'2026-11',scope:'PT. ALVACY HANA UTAMA',value:'3002,90',note:'ltsv:3002.9|asof:2026-11-30'}],'2026-11').asOf,'2026-11-30')});
+t('todayStats carries this month\'s GSV and target for the Today readout',function(){
+ var s=L.todayStats(mk({teamdata:TDR}));eq([s.gsv,s.gsvTarget],[66,10000])});
+t('gsvCell: Today\'s GSV cell matches the Scoreboard number, bar capped at 100%',function(){
+ eq(L.gsvCell(66,10000,'',0),{big:'66',of:'10,000',label:'GSV this month',pct:1,win:false});
+ eq(L.gsvCell(6412.4,10000,'',0),{big:'6,412',of:'10,000',label:'GSV this month',pct:64,win:false});
+ eq(L.gsvCell(12500,10000,'',0),{big:'12,500',of:'10,000',label:'GSV this month',pct:100,win:true});
+ eq(L.gsvCell(null,10000,'',0),{big:'0',of:'10,000',label:'GSV this month',pct:0,win:false},'no GSV row yet this month');
+ eq(L.gsvCell(null,10000,'token',0),{big:'–',of:'',label:'GSV unavailable',pct:0,win:false},'team volume read failed');
+ eq(L.gsvCell(null,10000,'',1),{big:'–',of:'',label:'Reading GSV…',pct:0,win:false},'first read still on its way');
+ eq(L.gsvCell(3000,10000,'token',0).big,'3,000','a copy on this device still shows when the read fails');
+ eq(L.gsvCell(50,0,'',0),{big:'50',of:'0',label:'GSV this month',pct:0,win:false})});
+t('scriptUpToDate: Check Apps Script needs crm:3',function(){
+ eq(L.scriptUpToDate({ok:true,crm:3}),true);eq(L.scriptUpToDate({ok:true,crm:4}),true);eq(L.scriptUpToDate({ok:true,crm:'3'}),true);
+ eq(L.scriptUpToDate({ok:true,crm:2}),false);eq(L.scriptUpToDate({ok:true}),false);eq(L.scriptUpToDate(null),false)});
+t('contactSaved: only a reply that echoes this person\'s phone and ig counts as saved',function(){
+ eq(L.contactSaved({ok:true,person:{id:'a',phone:'0812',ig:''}},'a'),true);
+ eq(L.contactSaved({ok:true,person:{id:'a'}},'a'),false,'older script that dropped the fields');
+ eq(L.contactSaved({ok:true,person:{id:'b',phone:'',ig:'x'}},'a'),false);
+ eq(L.contactSaved({ok:true},'a'),false);eq(L.contactSaved({ok:true,person:{id:'a',from:'Prospect',to:'Closing'}},'a'),false);eq(L.contactSaved(null,'a'),false)});
 t('gsvFor: missing month gives no GSV and no as-of date; bad values are skipped',function(){
  eq(L.gsvFor(TDR,'2026-08'),{gsv:null,asOf:''});eq(L.gsvFor([],'2026-12'),{gsv:null,asOf:''});eq(L.gsvFor(undefined,'2026-12'),{gsv:null,asOf:''});
  eq(L.gsvFor([{type:'snap',period:'2026-12-13',scope:'PT. ALVACY HANA UTAMA',value:'66'}],'2026-12'),{gsv:null,asOf:''});

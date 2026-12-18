@@ -89,11 +89,12 @@ var CATK=['msg','hot','overdue','today','stalled','reorder','retry','new'];
 function renderToday(){
  var s=todayStats(M),list=powerHour(M),ph=phShown(list,M.cfg,UI.showAll),cap=ph.cap,shown=ph.shown;
  var o=header('Today',longDate(TODAY));
- var pc=s.closeTarget>0?Math.min(100,Math.round(s.closes/s.closeTarget*100)):0;
+ /* GSV this month, the same number and target as the Scoreboard ring (teamdata tab) */
+ var g=gsvCell(s.gsv,s.gsvTarget,D.teamErr,D.teamWait&&D.loading);
  o+='<section class="readout" aria-label="Your numbers"><div class="figs">'+
   '<div class="fig"><b>'+s.chatsToday+'</b><span>chats today</span></div>'+
   '<div class="fig"><b>'+s.presentations+'</b><span>presented this month</span></div>'+
-  '<div class="fig'+(s.closes>=s.closeTarget?' win':'')+'"><b>'+s.closes+'<small> / '+s.closeTarget+'</small></b><span>closes this month</span><span class="meter" aria-hidden="true"><i style="width:'+pc+'%"></i></span></div></div>';
+  '<div class="fig'+(g.win?' win':'')+'"><b>'+h(g.big)+(g.of?'<small> / '+h(g.of)+'</small>':'')+'</b><span>'+h(g.label)+'</span><span class="meter" aria-hidden="true"><i style="width:'+g.pct+'%"></i></span></div></div>';
  var nd=noData();
  if(nd||!list.length){o+='</section><div class="sec"><h2>Power hour</h2></div>';
   return o+(nd||emptyCard('Nothing due today. Nice.','Everyone has a next step in the future. Add new names to keep the pipeline full.'))}
@@ -311,7 +312,7 @@ SHEETS.settings=function(st){
  o+=fld('Apps Script link (ends in /exec)','<input class="inp" type="url" data-k="url" value="'+h(st.url)+'" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" autocapitalize="off" spellcheck="false">');
  o+=fld('Secret code','<input class="inp" type="password" data-k="token" value="'+h(st.token)+'" autocomplete="off" autocapitalize="off" spellcheck="false">');
  o+='<div class="btns"><button class="btn alt" data-act="ctest"'+(st.busy==='test'?' disabled':'')+'>'+(st.busy==='test'?'Testing…':'Test')+'</button><button class="btn" data-act="csave">Save connection</button></div>'+(st.conMsg?'<p class="msg '+st.conOk+'">'+h(st.conMsg)+'</p>':'');
- o+='<div class="divider"></div><h3 style="margin-top:14px">Setup</h3><ol class="setup"><li>In your Apps Script project, paste the file crm-apps-script.txt over the whole crm file and save.</li><li>Deploy > Manage deployments > Edit > Version: New version > Deploy.</li><li>Press Check Apps Script below. It should say Up to date.</li></ol>';
+ o+='<div class="divider"></div><h3 style="margin-top:14px">Setup</h3><ol class="setup"><li>In your Apps Script project, paste the new CRM script over the whole crm file and save.</li><li>Deploy > Manage deployments > Edit > Version: New version > Deploy.</li><li>Press Check Apps Script below. It should say Up to date.</li></ol>';
  o+='<button class="btn alt" data-act="ping"'+(st.busy==='ping'?' disabled':'')+'>'+(st.busy==='ping'?'Checking…':'Check Apps Script')+'</button>'+(st.pingMsg?'<p class="msg '+st.pingOk+'">'+h(st.pingMsg)+'</p>':'');
  if(Q.length)o+='<div class="divider"></div><h3 style="margin-top:14px">Waiting changes</h3><p class="note" style="margin-left:0">'+plural(Q.length,'change')+' on this device not in the Sheet yet'+(Q.some(function(x){return x.block})?': '+h(Q.filter(function(x){return x.block})[0].block):'.')+'</p><div class="btns"><button class="btn alt" data-act="qretry">Try again</button><button class="btn danger" data-act="qdiscard">Discard them</button></div>';
  return o+'<p class="ver" translate="no">CRM v3</p>'};
