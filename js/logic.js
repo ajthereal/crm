@@ -168,7 +168,12 @@ function powerHour(M){
  add(P.filter(function(p){var d=nd(p);return String(p.stage)==='Namelist'&&!pd(p.lastContact)&&!(d&&d>today)})
   .sort(function(a,b){var x=pd(a.added),y=pd(b.added);return x===y?0:!x?1:!y?-1:x<y?1:-1}),'new',function(){return 'New name, not contacted yet'},'');
  out.forEach(function(x){delete x.p._due});
- return out}
+ /* messaged today by a WhatsApp or Instagram tap and not logged with Done yet: stays on Today, on top, so Done is easy to find
+    (the tap sets lastContact, which takes new names and quiet Relationship people off the other lists) */
+ var last={};M.touch.forEach(function(t){if(t.date===today&&(!last[t.pid]||t.i>last[t.pid].i))last[t.pid]=t});
+ var msg=P.filter(function(p){var x=last[String(p.id)];return x&&x.result===TAP_RESULT&&!seen[String(p.id)]}).map(function(p){
+  var x=last[String(p.id)];return {id:String(p.id),p:p,cat:'msg',why:'Messaged'+(x.method==='instagram'?' on Instagram':x.method==='whatsapp'?' on WhatsApp':'')+' today. Tap Done when you know how it went.',tone:''}});
+ return msg.concat(out)}
 
 /* the list Today shows: capped at crmcfg.powerHour unless "Show all" is on */
 function phShown(list,cfg,all){var cap=Math.max(1,Math.round(+cfg.powerHour||CFG_DEF.powerHour));return {shown:all?list:list.slice(0,cap),cap:cap,total:list.length,more:Math.max(0,list.length-cap)}}
@@ -224,7 +229,25 @@ function scoreboard(M,ym){
   incomplete:ym<=HISTORY_START.slice(0,7)}}
 function todayStats(M){
  var t=M.today,ym=t.slice(0,7),s=scoreboard(M,ym);
- return {chatsToday:M.touch.filter(function(x){return x.date===t}).length,presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget}}
+ return {chatsToday:chatsOn(M,t),presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget}}
+/* chats on a day = how many different people have a touchlog line that day (local, not yet saved lines included) */
+function chatsOn(M,day){var s={},n=0;M.touch.forEach(function(x){if(x.date===day&&x.pid&&!s[x.pid]){s[x.pid]=1;n++}});return n}
+function touchedOn(M,pid,day){pid=String(pid);return M.touch.some(function(x){return x.pid===pid&&x.date===day})}
+
+/* ---------- counting a chat and the Done sheet's save ---------- */
+var TAP_RESULT='Messaged',WAIT_CHOICE='Messaged, waiting for reply',WAIT_RESULT='Waiting for reply',WAIT_DAYS=2;
+/* tapping WhatsApp or Instagram counts as a chat, once per person per day: the op to send, or null when already counted */
+function tapOp(M,pid,method,today){
+ pid=String(pid||'');if(!pid||!M.byId[pid]||touchedOn(M,pid,today))return null;
+ return {action:'move',op:'set',from:'__op__',personId:pid,set:{lastContact:today},touch:{type:'chat',result:TAP_RESULT,note:'',method:method==='instagram'?'instagram':'whatsapp'}}}
+/* the fields the Done sheet saves. o: {result, next, nd (yyyy-mm-dd)}. Waiting keeps their next step and hides them for 2 days;
+   any other result clears Waiting. 'Not now' only stamps the contact (the move to Not now sets the rest). */
+function doneSet(p,o,today){
+ if(o.result===WAIT_CHOICE)return {lastContact:today,waiting:'1',nextDate:addD(today,WAIT_DAYS)};
+ var s={lastContact:today};
+ if(o.result!=='Not now'){s.nextDate=o.nd;s.nextAction=String(o.next||'').trim()}
+ if(String(p.waiting)==='1')s.waiting='';
+ return s}
 
 /* ---------- search ---------- */
 function search(people,q,max){
@@ -285,4 +308,4 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  pd:pd,dnum:dnum,diso:diso,addD:addD,addM:addM,todayIn:todayIn,monthShift:monthShift,monthName:monthName,fmtD:fmtD,ago:ago,
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
- powerHour:powerHour,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS};
+ powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS};

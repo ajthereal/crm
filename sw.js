@@ -1,7 +1,7 @@
 /* CRM offline shell: the app files are kept so it opens without a connection (cache first).
    Apps Script calls are never cached: they always go to the network. Bump V (and ?v=) when any file changes. */
-var V='crm-v6';
-var FILES=['./','index.html','css/app.css?v=6','js/logic.js?v=1','js/data.js?v=1','js/app.js?v=4','manifest.webmanifest',
+var V='crm-v7';
+var FILES=['./','index.html','css/app.css?v=7','js/logic.js?v=2','js/data.js?v=1','js/app.js?v=5','manifest.webmanifest',
  'icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','assets/fonts/gabarito-500.woff2','assets/fonts/gabarito-600.woff2','assets/fonts/gabarito-700.woff2'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(FILES)}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x.indexOf('crm-')===0&&x!==V}).map(function(x){return caches.delete(x)}))}).then(function(){return self.clients.claim()}))});

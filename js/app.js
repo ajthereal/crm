@@ -5,8 +5,8 @@ var UI=Object.assign({tab:'today',track:'cust',cg:'due'},lsGet(K.ui,{}));
 UI.ym='';UI.showAll=false;UI.showOlder=false;UI.colAll={};UI.method={};UI.pcol='';
 var M=null,TODAY='';
 var TABN=[['today','Today','today'],['pipeline','Pipeline','pipeline'],['customers','Customers','customers'],['score','Scoreboard','score']];
-var CAT={hot:'Hot deals',overdue:'Overdue',today:'Due today',stalled:'Stalled',reorder:'Reorder due',retry:'Try again',new:'New names'};
-var OUTC=['Replied','No reply','Meeting set','Presented','Said yes','Ordered','Not now'];
+var CAT={msg:'Messaged today',hot:'Hot deals',overdue:'Overdue',today:'Due today',stalled:'Stalled',reorder:'Reorder due',retry:'Try again',new:'New names'};
+var OUTC=[WAIT_CHOICE,'Replied','No reply','Meeting set','Presented','Said yes','Ordered','Not now'];
 var WHEN=[[1,'Tomorrow'],[3,'3 days'],[7,'1 week'],[14,'2 weeks'],[30,'1 month']];
 var DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 var COLCAP=25;
@@ -85,7 +85,7 @@ function noData(){
  return ''}
 
 /* ---------- Today ---------- */
-var CATK=['hot','overdue','today','stalled','reorder','retry','new'];
+var CATK=['msg','hot','overdue','today','stalled','reorder','retry','new'];
 function renderToday(){
  var s=todayStats(M),list=powerHour(M),ph=phShown(list,M.cfg,UI.showAll),cap=ph.cap,shown=ph.shown;
  var o=header('Today',longDate(TODAY));
@@ -223,7 +223,8 @@ SHEETS.done=function(st){
  if(st.result==='Not now'){
   o+=fld('Why not now?','<div class="chips">'+REASONS.map(function(r){return chipBtn('reason',r,r.charAt(0).toUpperCase()+r.slice(1),st.reason===r)}).join('')+'</div><p class="note">They move to Not now and come back on Today in 3 months.</p>')}
  o+=fld('Note (optional)','<textarea class="inp" data-k="note" rows="2" placeholder="What did they say?">'+h(st.note||'')+'</textarea>');
- if(st.result!=='Not now'){
+ if(st.result===WAIT_CHOICE)o+='<p class="note">They\'ll come back to Today in 2 days, or sooner if you change it.</p>';
+ else if(st.result!=='Not now'){
   var dflt=defaultNext(p);
   o+=fld('Next step','<input class="inp" data-k="next" value="'+h(st.next||'')+'" placeholder="e.g. Send the TRME video…" autocomplete="off">');
   o+=fld('When','<div class="chips">'+WHEN.map(function(w){var d=addD(TODAY,w[0]);return chipBtn('nd',d,w[1],st.nd===d)}).join('')+'</div><input class="inp" type="date" data-k="nd" value="'+h(st.nd||'')+'" aria-label="Pick a date" style="margin-top:10px">'+
@@ -303,6 +304,12 @@ function settingsState(){var c=M.cfg,st={url:CFG.url,token:CFG.token,sources:c.s
 
 /* ---------- actions ---------- */
 function send(b,label){enqueue(b,label);render()}
+/* a WhatsApp or Instagram tap counts as a chat with that person, once a day (Done adds its own line later) */
+var TAPPED={};
+function countTap(id,how){
+ if(!M||TAPPED[TODAY+'|'+id])return;
+ var b=tapOp(M,id,how,TODAY);if(!b)return;
+ TAPPED[TODAY+'|'+id]=1;send(b,'Counted as a chat')}
 var ACT={
  tab:function(a){UI.tab=a.getAttribute('data-v');UI.showAll=false;saveUI();render();scrollTop0()},
  refresh:function(){refresh()},
@@ -327,14 +334,16 @@ var ACT={
  doneSave:function(){
   var st=SH.st,p=person(st.id);if(!p)return closeSheet();
   if(!st.result){toast('Pick what happened first.');return}
-  var nm=nameOf(p),touch={type:'chat',result:st.result,note:String(st.note||'').trim(),method:UI.method[st.id]||''};
+  var nm=nameOf(p),touch={type:'chat',result:st.result===WAIT_CHOICE?WAIT_RESULT:st.result,note:String(st.note||'').trim(),method:UI.method[st.id]||''};
+  if(st.result===WAIT_CHOICE){var set=doneSet(p,{result:st.result},TODAY);closeSheet();
+   send({action:'move',op:'set',from:'__op__',personId:st.id,set:set,touch:touch},'Saved. Back on Today '+fmtD(set.nextDate,TODAY));return}
   if(st.result==='Not now'){
    if(!st.reason){toast('Pick why it is not now.');return}
    closeSheet();
-   enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:{lastContact:TODAY},touch:touch},'Contact saved');
+   enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:doneSet(p,{result:st.result},TODAY),touch:touch},'Contact saved');
    send({action:'no',personId:st.id,from:String(person(st.id).stage||''),reason:st.reason},nm+' moved to Not now');return}
   var nd=st.nd&&pd(st.nd)?pd(st.nd):defaultNext(p);
-  enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:{lastContact:TODAY,nextDate:nd,nextAction:String(st.next||'').trim()},touch:touch},'Saved. Next contact '+fmtD(nd,TODAY));
+  enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:doneSet(p,{result:st.result,next:st.next,nd:nd},TODAY),touch:touch},'Saved. Next contact '+fmtD(nd,TODAY));
   if(st.move&&(st.result==='Said yes'||st.result==='Presented'))enqueue({action:'move',personId:st.id,from:String(p.stage||''),toStage:st.move},nm+' moved to '+st.move);
   if(st.result==='Ordered'){render();openSheet('order',{id:st.id,global:false,q:'',date:TODAY,product:'',qty:'1',amount:'',note:''});return}
   closeSheet();render()},
@@ -387,7 +396,9 @@ var ACT={
  qdiscard:function(){if(!confirm('Discard '+plural(Q.length,'change')+' that are not in the Sheet yet?'))return;discardQueue();toast('Waiting changes discarded.');if(SH&&SH.kind==='settings')drawSheet()}
 };
 document.addEventListener('click',function(e){
- var m=e.target.closest('a[data-m]');if(m){UI.method[pid(m)]=m.getAttribute('data-m');return}
+ var m=e.target.closest('a[data-m]');if(m){var mid=pid(m),how=m.getAttribute('data-m');UI.method[mid]=how;
+  /* no preventDefault: the link still opens WhatsApp or Instagram. The count is saved just after, so the page redraws once the tap is done. */
+  setTimeout(function(){try{countTap(mid,how)}catch(err){console.error(err);toast('This chat was not counted: '+String(err&&err.message||err).slice(0,120))}},0);return}
  var a=e.target.closest('[data-act]');if(!a||a.disabled)return;
  var f=ACT[a.getAttribute('data-act')];if(!f)return;
  if(a.tagName==='A')return;

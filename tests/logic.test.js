@@ -205,6 +205,38 @@ t('applyOp move, no and order mirror crm.gs',function(){
  L.applyOp(T,{action:'move',op:'order',personId:'w',oid:'o2',markCustomer:true},TD);eq(T.people[2].stage,'Warming Partner');eq(T.purchases[1].date,TD);
  eq(L.applyOp(T,{action:'move',op:'set',personId:'nobody',set:{nextAction:'x'}},TD).error,'not-found')});
 
+/* ---------- chats today, a WhatsApp or Instagram tap, the Done sheet's fields ---------- */
+t('chats today counts different people, not lines, and includes lines added on this device',function(){
+ var T={people:[P({id:'a',name:'A',stage:'Prospect'}),P({id:'b',name:'B',stage:'Namelist'}),P({id:'c',name:'C',stage:'Relationship'})],purchases:[],stagelog:[],crmcfg:[],
+  touchlog:[{id:'t1',pid:'a',date:TD,result:'Messaged'},{id:'t2',pid:'a',date:TD,result:'Replied'},{id:'t3',pid:'b',date:'2026-12-17'}]};
+ eq(L.todayStats(mk(T)).chatsToday,1);
+ L.applyOp(T,{action:'move',op:'set',personId:'b',set:{lastContact:TD},touch:{type:'chat',result:'Messaged',method:'whatsapp'}},TD);
+ L.applyOp(T,{action:'move',op:'set',personId:'a',set:{lastContact:TD},touch:{type:'chat',result:'Replied'}},TD);
+ eq(L.todayStats(mk(T)).chatsToday,2);eq(L.chatsOn(mk(T),'2026-12-17'),1)});
+t('tapOp: once per person per day, the same set write Done uses, method kept',function(){
+ var T={people:[P({id:'a',name:'A',stage:'Namelist'}),P({id:'b',name:'B',stage:'Prospect'})],purchases:[],stagelog:[],crmcfg:[],touchlog:[{id:'t1',pid:'b',date:TD}]};
+ var b=L.tapOp(mk(T),'a','instagram',TD);
+ eq(b,{action:'move',op:'set',from:'__op__',personId:'a',set:{lastContact:TD},touch:{type:'chat',result:'Messaged',note:'',method:'instagram'}});
+ eq(L.tapOp(mk(T),'b','whatsapp',TD),null,'already a touch today');eq(L.tapOp(mk(T),'nobody','whatsapp',TD),null);
+ ok(L.applyOp(T,b,TD).ok);eq(L.tapOp(mk(T),'a','whatsapp',TD),null,'second tap the same day');
+ eq(L.tapOp(mk(T,'2026-12-19'),'a','whatsapp','2026-12-19').touch.method,'whatsapp','a new day counts again')});
+t('a tapped person stays on Today under Messaged until Done logs it',function(){
+ var T={people:[P({id:'n',name:'N',stage:'Namelist',added:'2026-12-15'}),P({id:'o',name:'O',stage:'Prospect',nextDate:'2026-12-10'})],purchases:[],stagelog:[],crmcfg:[],touchlog:[]};
+ L.applyOp(T,L.tapOp(mk(T),'n','whatsapp',TD),TD);L.applyOp(T,L.tapOp(mk(T),'o','instagram',TD),TD);
+ var l=L.powerHour(mk(T));eq(ids(l),['n','o']);eq(l.map(function(x){return x.cat}),['msg','overdue']);
+ eq(l[0].why,'Messaged on WhatsApp today. Tap Done when you know how it went.');
+ L.applyOp(T,{action:'move',op:'set',personId:'n',set:L.doneSet(T.people[0],{result:L.WAIT_CHOICE},TD),touch:{type:'chat',result:L.WAIT_RESULT}},TD);
+ eq(ids(L.powerHour(mk(T))),['o'],'waiting for 2 days after Done')});
+t('doneSet: waiting keeps the next step, hides for 2 days; a real result clears Waiting',function(){
+ var p=P({id:'a',stage:'Prospect',nextAction:'Send the video',nextDate:'2026-12-25'}),w=P({id:'w',stage:'Prospect',waiting:'1',nextDate:'2026-12-20'});
+ eq(L.doneSet(p,{result:'Messaged, waiting for reply'},TD),{lastContact:TD,waiting:'1',nextDate:'2026-12-20'});
+ eq(L.doneSet(p,{result:'Replied',next:' Call ',nd:'2026-12-21'},TD),{lastContact:TD,nextDate:'2026-12-21',nextAction:'Call'});
+ eq(L.doneSet(w,{result:'Replied',next:'Call',nd:'2026-12-21'},TD),{lastContact:TD,nextDate:'2026-12-21',nextAction:'Call',waiting:''});
+ eq(L.doneSet(w,{result:'Not now'},TD),{lastContact:TD,waiting:''});eq(L.doneSet(p,{result:'Not now'},TD),{lastContact:TD});
+ var T={people:[p],purchases:[],stagelog:[],touchlog:[]};
+ L.applyOp(T,{action:'move',op:'set',personId:'a',set:L.doneSet(p,{result:L.WAIT_CHOICE},TD)},TD);
+ eq(T.people[0].nextAction,'Send the video');ok(L.isWaiting(T.people[0],TD));ok(!L.isWaiting(T.people[0],'2026-12-20'))});
+
 /* ---------- crm.gs: pure helpers and the Sheet side on a fake Sheet ---------- */
 var src=fs.readFileSync(path.join(__dirname,'..','apps-script','crm.gs'),'utf8');
 t('crm-paste.txt is identical to crm.gs and keeps the Sheet ID',function(){

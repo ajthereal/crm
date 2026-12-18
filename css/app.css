@@ -160,7 +160,7 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .legend button:active{background:var(--sunken)}
 .legend b{color:var(--ink);font-weight:600}
 @media (hover:hover){.legend button:hover{background:var(--sunken);color:var(--ink)}}
-.k-hot{--c:var(--accent)}.k-overdue{--c:var(--crit)}.k-today{--c:var(--warn)}.k-stalled{--c:var(--lav)}.k-reorder{--c:var(--ok)}.k-retry{--c:var(--slate)}.k-new{--c:var(--sky)}
+.k-hot{--c:var(--accent)}.k-overdue{--c:var(--crit)}.k-today{--c:var(--warn)}.k-stalled{--c:var(--lav)}.k-reorder{--c:var(--ok)}.k-retry{--c:var(--slate)}.k-new{--c:var(--sky)}.k-msg{--c:var(--indigo)}
 
 /* ---------- sections and person cards ---------- */
 .sec{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:28px 2px 10px;color:var(--ink-2);font-size:14px}
