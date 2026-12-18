@@ -38,6 +38,10 @@ function pname(p){return '<span class="pname" translate="no">'+h(nameOf(p))+'</s
 function pid(a){return a.getAttribute('data-id')||''}
 function saveUI(){lsSet(K.ui,{tab:UI.tab,track:UI.track,cg:UI.cg})}
 function person(id){return M&&M.byId[id]||null}
+/* on iPhone (below 768px) #main scrolls and the page does not (see the shell in app.css); on iPad the window scrolls */
+var PHONE=window.matchMedia?matchMedia('(max-width:767.98px)'):null;
+function scroller(){return PHONE&&PHONE.matches?document.getElementById('main'):null}
+function scrollTop0(){var el=scroller();if(el)el.scrollTop=0;else window.scrollTo(0,0)}
 
 /* ---------- data to screen ---------- */
 function rebuild(){TODAY=todayIn();M=model(viewTabs(TODAY),TODAY)}
@@ -300,7 +304,7 @@ function settingsState(){var c=M.cfg,st={url:CFG.url,token:CFG.token,sources:c.s
 /* ---------- actions ---------- */
 function send(b,label){enqueue(b,label);render()}
 var ACT={
- tab:function(a){UI.tab=a.getAttribute('data-v');UI.showAll=false;saveUI();render();window.scrollTo(0,0)},
+ tab:function(a){UI.tab=a.getAttribute('data-v');UI.showAll=false;saveUI();render();scrollTop0()},
  refresh:function(){refresh()},
  search:function(){openSheet('search',{q:''})},
  settings:function(){openSheet('settings',settingsState())},

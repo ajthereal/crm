@@ -72,6 +72,18 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 #nav button[aria-current="page"]{color:var(--tint)}
 #nav button[aria-current="page"] svg{stroke-width:2.2}
 #nav button:active{opacity:.6}
+/* iPhone (below 768px): the page itself never scrolls. #shell fills the screen as a column, #main is the scroller and the tab bar
+   is an ordinary flex item at the bottom. A position:fixed bar with backdrop-filter can be painted mid-screen by iOS during
+   momentum scrolling; with nothing fixed and nothing scrolling under the bar, that cannot happen. */
+@media (max-width:767.98px){
+ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+ body{min-height:0}
+ #shell{position:fixed;top:0;right:0;bottom:0;left:0;min-height:0;display:flex;flex-direction:column}
+ #main{order:1;flex:1 1 auto;min-height:0;max-width:none;margin:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
+  scroll-padding-top:calc(var(--st) + 16px);
+  padding:calc(var(--st) + 16px) max(calc(16px + var(--sr)),calc((100% - 648px) / 2)) 24px max(calc(16px + var(--sl)),calc((100% - 648px) / 2))}
+ #nav{order:2;position:relative;left:auto;right:auto;bottom:auto;flex:none;background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
 .mark{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:-.02em;color:var(--ink)}
 @media (min-width:768px){
  #shell{display:grid;grid-template-columns:84px minmax(0,1fr)}
