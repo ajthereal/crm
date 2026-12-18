@@ -180,7 +180,7 @@ function crmApply_(row, b, today) {
 
 // ---- CRM app (op set / order / ping): pure helpers ----
 
-const CRM_SET_KEYS = ['nextDate', 'nextAction', 'lastContact', 'source', 'hot', 'waiting', 'noReason'];
+const CRM_SET_KEYS = ['nextDate', 'nextAction', 'lastContact', 'source', 'hot', 'waiting', 'noReason', 'phone', 'ig'];
 const CRM_DATE_KEYS = ['nextDate', 'lastContact'];
 const CRM_FLAG_KEYS = ['hot', 'waiting'];
 const CRM_PUR_HEAD = ['id', 'pid', 'date', 'product', 'qty', 'days', 'gv', 'amount', 'note', 'src'];
@@ -206,6 +206,16 @@ function crmSetFields_(set) {
       const r = crmText_(v, 40).toLowerCase();
       if (r && CRM_REASONS.indexOf(r) < 0) return { error: 'bad-reason', message: 'Pick a reason: not interested, money, timing or other.' };
       out[k] = r;
+    } else if (k === 'phone') {
+      // Kept as typed (trimmed); 8 to 15 digits once spaces, dashes, dots, brackets and a leading + are taken out. '' clears it.
+      const t = crmText_(v, 40), d = t.replace(/[\s\-.()\[\]]/g, '').replace(/^\+/, '');
+      if (t && !/^\d{8,15}$/.test(d)) return { error: 'bad-phone', message: 'The phone number should have 8 to 15 digits, like 0812 3456 7890.' };
+      out[k] = t;
+    } else if (k === 'ig') {
+      // The bare username: no @, no instagram.com link. '' clears it.
+      const g = crmText_(v, 200).replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/^instagram\.com\//i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@+/, '');
+      if (g && !/^[A-Za-z0-9._]{1,30}$/.test(g)) return { error: 'bad-ig', message: 'The Instagram username can only have letters, numbers, dots and underscores (up to 30).' };
+      out[k] = g;
     } else out[k] = crmText_(v, k === 'source' ? 60 : 500);
   }
   return { set: out };
@@ -370,7 +380,7 @@ function crmOp_(b) {
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const op = String(b.op || ''), today = crmToday_(), pid = String(b.personId == null ? '' : b.personId);
-    if (op === 'ping') return { ok: true, crm: 2 };
+    if (op === 'ping') return { ok: true, crm: 3 };
     if (op === 'set') {
       const v = crmSetFields_(b.set);
       if (v.error) return v;

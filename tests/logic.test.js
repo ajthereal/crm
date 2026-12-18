@@ -315,6 +315,22 @@ t('crmSetFields_: whitelist only, dates normalised, flags, reasons',function(){
  eq(f({nextDate:''}).set.nextDate,'');
  eq(f({stage:'Partner'}).error,'bad-field');eq(f({name:'x'}).error,'bad-field');eq(f({nextDate:'soon'}).error,'bad-date');
  eq(f({}).error,'bad-request');eq(f(null).error,'bad-request');eq(f(['x']).error,'bad-request');eq(f({noReason:'busy'}).error,'bad-reason')});
+t('crmSetFields_: phone and ig (Add phone or IG)',function(){
+ var f=C.G('crmSetFields_');
+ eq(JSON.parse(JSON.stringify(f({phone:' 0812-3456-789 ',ig:'@some.one'}))),{set:{phone:'0812-3456-789',ig:'some.one'}});
+ eq(f({phone:'+65 (9123) 4567'}).set.phone,'+65 (9123) 4567');eq(f({ig:'https://www.instagram.com/a_b.c/?hl=en'}).set.ig,'a_b.c');
+ eq(JSON.parse(JSON.stringify(f({phone:'',ig:''}))),{set:{phone:'',ig:''}},'empty clears');
+ eq(f({phone:'1234567'}).error,'bad-phone');eq(f({phone:'1234567890123456'}).error,'bad-phone');eq(f({phone:'0812abc45678'}).error,'bad-phone');
+ eq(f({ig:'two words'}).error,'bad-ig');eq(f({ig:'a'.repeat(31)}).error,'bad-ig');eq(f({ig:'a'.repeat(30)}).set.ig,'a'.repeat(30))});
+t('contactCheck (app) follows the crm.gs phone and ig rules',function(){
+ var f=C.G('crmSetFields_');
+ [['0812-3456-789','@x.y'],['+65 9123 4567',''],['','https://instagram.com/q_q/'],['1234567',''],['','bad name'],['0812 3456 7890 12345','ok']].forEach(function(c){
+  var a=L.contactCheck(c[0],c[1]),b=f({phone:c[0],ig:c[1]});
+  if(b.error)eq(a.error,b.error,c.join('|'));else eq(JSON.parse(JSON.stringify(b.set)),a.set,c.join('|'))});
+ eq(L.contactCheck('','').error,'empty');eq(L.contactCheck(' ','@').error,'empty')});
+t('applyOp set takes phone and ig',function(){
+ var T=tabs();ok(L.applyOp(T,{action:'move',op:'set',personId:'a',set:{phone:'0812 3456 789',ig:'ab'}},TD).ok);
+ eq(T.people[0].phone,'0812 3456 789');eq(T.people[0].ig,'ab');eq(T.touchlog.length,0)});
 t('crmTouchRow_, crmOrderRow_, crmOrderPlan_, crmRowValues_',function(){
  var tr=C.G('crmTouchRow_'),or=C.G('crmOrderRow_'),pl=C.G('crmOrderPlan_'),rv=C.G('crmRowValues_');
  eq(JSON.parse(JSON.stringify(tr({type:'chat',result:'Replied',note:'a\nb',method:'whatsapp'},'p1',TD,'crm1'))),{id:'crm1',pid:'p1',date:TD,type:'chat',result:'Replied',note:'a b',method:'whatsapp',interest:''});
@@ -341,7 +357,7 @@ function seedSheet(x){
 t('crmAction_ routes ops: widget key refused, unknown op, ping',function(){
  var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
  eq(JSON.parse(JSON.stringify(A({action:'move',op:'set',personId:'a'},'widget'))),{error:'token',message:'The CRM app needs the HQ secret code.'});
- eq(JSON.parse(JSON.stringify(A({action:'move',op:'ping',from:'__op__'},'hq'))),{ok:true,crm:2});
+ eq(JSON.parse(JSON.stringify(A({action:'move',op:'ping',from:'__op__'},'hq'))),{ok:true,crm:3});
  eq(A({action:'move',op:'zap'},'hq').error,'bad-request');eq(x.ctx.unlocked,2,'the lock is always released')});
 t('crmOp_ set writes whitelisted cells as text, adds missing columns, appends one touchlog line',function(){
  var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
@@ -352,6 +368,13 @@ t('crmOp_ set writes whitelisted cells as text, adds missing columns, appends on
  eq(x.ctx.backups,1);
  eq(A({action:'move',op:'set',personId:'m',set:{nextAction:'x'}},'hq').error,'not-found','Merged rows are never written');
  eq(A({action:'move',op:'set',personId:'a',set:{stage:'Partner'}},'hq').error,'bad-field');eq(d[1][2],'Prospect')});
+t('crmOp_ set phone and ig only: written by header as text, no touchlog line, lastContact untouched',function(){
+ var x=sheetCtx();seedSheet(x);x.S.people.d[0].push('phone','ig');x.S.people.d.forEach(function(r,i){if(i)r.push('','')});var A=x.G('crmAction_');
+ var r=JSON.parse(JSON.stringify(A({action:'move',op:'set',from:'__op__',personId:'a',set:{phone:'+62 812-3456-7890',ig:'@ana.test'}},'hq')));
+ eq(r,{ok:true,person:{id:'a',phone:'+62 812-3456-7890',ig:'ana.test'}});
+ var d=x.S.people.d;eq(d[1][8],'+62 812-3456-7890');eq(d[1][9],'ana.test');eq(d[1][3],'2026-12-01');eq(d[0].length,10,'no new columns');
+ eq(x.S.touchlog.d.length,1,'no touchlog line');
+ eq(A({action:'move',op:'set',personId:'a',set:{phone:'123'}},'hq').error,'bad-phone');eq(d[1][8],'+62 812-3456-7890')});
 t('crmOp_ order appends once, sets lastOrder and Customer with a stagelog line',function(){
  var x=sheetCtx();seedSheet(x);var A=x.G('crmAction_');
  var r=JSON.parse(JSON.stringify(A({action:'move',op:'order',from:'__op__',personId:'a',oid:'crmX',date:'2026-12-17',product:'Duo',qty:'1',amount:'1.200.000',markCustomer:true},'hq')));

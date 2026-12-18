@@ -22,7 +22,7 @@ Everything is in the HQ Data Google Sheet, through the same Apps Script web app 
 | crmcfg | settings as `key`, `value` rows (GSV target, targets, goals, sources, reorder window) |
 | teamdata | read only: GSV = the last `tov` row with scope `personal` for the month; as-of date = latest `snap` row of PT. ALVACY HANA UTAMA (or `pv` asof, or the tov note's date). If it can't be read, the ring says so and the rest works. |
 
-The app never rewrites the people tab. Its writes are single changes the Apps Script checks: `move` and `no` (already live), plus `set` (next step, next date, last contact, source, hot, waiting) and `order` (one purchases row, sent twice is saved once) from the new crm file. Settings rewrite only the small crmcfg tab, and only if nobody changed it since it was read.
+The app never rewrites the people tab. Its writes are single changes the Apps Script checks: `move` and `no` (already live), plus `set` (next step, next date, last contact, source, hot, waiting, phone, Instagram) and `order` (one purchases row, sent twice is saved once) from the new crm file. Settings rewrite only the small crmcfg tab, and only if nobody changed it since it was read.
 
 The last good read is kept on the device, so the app opens at once and offline. Changes made offline wait on the device and go to the Sheet when the connection is back. Anything that fails says why.
 

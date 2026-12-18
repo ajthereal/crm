@@ -17,9 +17,13 @@ try{localStorage.setItem(K.cfg,JSON.stringify({url:DEMO_URL,token:'demo'}))}catc
   var b={};try{b=JSON.parse(init.body)}catch(e){}
   if(b.name&&b.rows){DEMO_DB[b.name]=b.rows;return reply({ok:true})}
   var p=row(String(b.personId||''));
-  if(b.op==='ping')return reply({ok:true,crm:2});
+  if(b.op==='ping')return reply({ok:true,crm:3});
   if(!p)return reply({error:'not-found',message:'This person is not in the demo data.'});
-  if(b.op==='set'){Object.keys(b.set||{}).forEach(function(k){p[k]=String(b.set[k])});
+  if(b.op==='set'){var S=Object.assign({},b.set||{});
+   /* phone and ig: the same checks as the new crm file (crmSetFields_) */
+   if('phone' in S){var cp=phoneCheck(S.phone);if(cp.error)return reply(cp);S.phone=cp.v}
+   if('ig' in S){var ci=igCheck(S.ig);if(ci.error)return reply(ci);S.ig=ci.v}
+   Object.keys(S).forEach(function(k){p[k]=String(S[k])});
    if(b.touch)DEMO_DB.touchlog.push({id:'demo'+Date.now(),pid:p.id,date:todayIn(),type:b.touch.type||'',result:b.touch.result||'',note:b.touch.note||'',method:b.touch.method||'',interest:''});
    return reply({ok:true,person:p})}
   if(b.op==='order'){DEMO_DB.purchases.push({id:b.oid,pid:p.id,date:b.date||todayIn(),product:b.product||'',qty:b.qty||'',days:'',gv:'',amount:b.amount||'',note:b.note||'',src:'crm'});

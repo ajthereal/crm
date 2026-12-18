@@ -94,7 +94,7 @@ function flush(){
   if(!it||it.block)return Promise.resolve();
   return postJSON(JSON.parse(JSON.stringify(it.b))).then(function(j){
    Q.shift();saveQ();done.push(it.label);
-   if(D.base){applyOp(D.base,it.b,todayIn());if(j&&j.person&&it.b.op==='set')Object.keys(j.person).forEach(function(k){D.base.people.forEach(function(r){if(String(r.id)===String(j.person.id)&&String(r.stage)!=='Merged')r[k]=j.person[k]})});lsSet(K.cache,{at:D.at,tabs:D.base})}
+   applySaved(it.b,j);
    D.offline=0;NETTOLD=0;
    return next()},function(e){
    if(isNet(e)){D.offline=1;if(!NETTOLD){NETTOLD=1;toast('Saved on this device. It goes to the Sheet when you are online again.')}FLT=setTimeout(flush,30000);return}
@@ -108,6 +108,21 @@ function flush(){
   /* a change added while the last answer was on its way */
   if(Q.length&&!Q[0].block&&!D.offline)setTimeout(flush,0)},function(e){FL=null;if(typeof onData==='function')onData()});
  return FL}
+/* a change Apps Script saved: put it in the Sheet copy on this device (with the values Apps Script wrote) */
+function applySaved(b,j){
+ if(!D.base)return;
+ applyOp(D.base,b,todayIn());
+ if(j&&j.person&&b.op==='set')Object.keys(j.person).forEach(function(k){D.base.people.forEach(function(r){if(String(r.id)===String(j.person.id)&&String(r.stage)!=='Merged')r[k]=j.person[k]})});
+ lsSet(K.cache,{at:D.at,tabs:D.base})}
+/* Add phone or IG: the same op set as the queue sends, but sent at once (not queued), so the form can stay open and say why
+   if it fails. No touch, so no touchlog line and no lastContact change. */
+function saveContact(pid,set){
+ if(!connected())return Promise.reject(new Error('nosync'));
+ var b={action:'move',op:'set',from:'__op__',personId:String(pid),set:{phone:String(set.phone||''),ig:String(set.ig||'')}};
+ return postJSON(JSON.parse(JSON.stringify(b))).then(function(j){applySaved(b,j);D.offline=0;return j},function(e){if(isNet(e))D.offline=1;throw e})}
+var CONTACT_OLD="Your Apps Script doesn't have this update yet. Paste the new CRM script file to turn this on.";
+/* an Apps Script from before Add phone or IG refuses the phone and ig fields (bad-field), or op set altogether (the __op__ message) */
+function contactWhy(e){return e&&(e.code==='bad-field'||isOld(e))?CONTACT_OLD:why(e)}
 function retryBlocked(){Q.forEach(function(x){x.block=''});saveQ();return flush()}
 function discardQueue(){Q=[];saveQ();if(typeof onData==='function')onData()}
 window.addEventListener('online',function(){flush()});

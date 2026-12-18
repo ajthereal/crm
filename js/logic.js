@@ -314,7 +314,19 @@ function applyMove(row,b,today){
   to='Not Now';set.stage=to;set.noReason=reason;set.nextDate=addM(today,3);set.nextAction='Try again';set.waiting='';
  }else return {error:'bad-request',message:'Unknown action.'};
  return {set:set,line:{date:today,personId:String(row.id||''),name:String(row.name||''),from:from,to:to,reason:reason,via:b.via||'hq'}}}
-var SET_KEYS=['nextDate','nextAction','lastContact','source','hot','waiting','noReason'];
+var SET_KEYS=['nextDate','nextAction','lastContact','source','hot','waiting','noReason','phone','ig'];
+/* Add phone or IG: the same rules as crmSetFields_ in crm.gs. Phone is kept as typed (trimmed) but needs 8 to 15 digits once spaces,
+   dashes, dots, brackets and a leading + are taken out. Instagram is kept as the bare username. '' means "clear it". */
+function phoneCheck(v){var t=String(v==null?'':v).trim();if(!t)return {v:''};var d=t.replace(/[\s\-.()\[\]]/g,'').replace(/^\+/,'');
+ return /^\d{8,15}$/.test(d)?{v:t}:{error:'bad-phone',message:'The phone number should have 8 to 15 digits, like 0812 3456 7890.'}}
+function igClean(v){return String(v==null?'':v).trim().replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/^instagram\.com\//i,'').replace(/[?#].*$/,'').replace(/\/+$/,'').replace(/^@+/,'')}
+function igCheck(v){var g=igClean(v);if(!g)return {v:''};
+ return /^[A-Za-z0-9._]{1,30}$/.test(g)?{v:g}:{error:'bad-ig',message:'The Instagram username can only have letters, numbers, dots and underscores (up to 30).'}}
+/* the Add phone or IG form: {set:{phone,ig}} or {error,message}; at least one of the two */
+function contactCheck(phone,ig){
+ if(!String(phone==null?'':phone).trim()&&!igClean(ig))return {error:'empty',message:'Fill in a phone number or an Instagram username.'};
+ var a=phoneCheck(phone);if(a.error)return a;var b=igCheck(ig);if(b.error)return b;
+ return {set:{phone:a.v,ig:b.v}}}
 /* tabs: {people,purchases,touchlog,stagelog} arrays of row objects; changed rows are copied, never edited in place */
 function applyOp(tabs,b,today){
  var P=tabs.people,ix=-1,pid=String(b.personId||'');
@@ -344,4 +356,5 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  pd:pd,dnum:dnum,diso:diso,addD:addD,addM:addM,todayIn:todayIn,monthShift:monthShift,monthName:monthName,fmtD:fmtD,ago:ago,
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
- powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS};
+ powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
+ phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck};

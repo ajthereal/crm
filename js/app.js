@@ -75,7 +75,7 @@ function contactBtns(p){
  var wa=waUrl(p),ig=igUrl(p),id=h(p.id),o='';
  if(wa)o+='<a class="ab green" href="'+h(wa)+'" target="_blank" rel="noopener" data-m="whatsapp" data-id="'+id+'">'+ic('chat',16)+'WhatsApp</a>';
  if(ig)o+='<a class="ab" href="'+h(ig)+'" target="_blank" rel="noopener" data-m="instagram" data-id="'+id+'">'+ic('insta',16)+'Instagram</a>';
- if(!wa&&!ig)o+='<span class="nocontact">No phone or Instagram</span>';
+ if(!wa&&!ig)o+='<button class="ab" data-act="contact" data-id="'+id+'" aria-label="Add phone or Instagram for '+h(nameOf(p))+'">'+ic('plus',16)+'Add phone or IG</button>';
  return o}
 function emptyCard(t,line,btn){return '<div class="empty"><b>'+h(t)+'</b>'+h(line)+(btn||'')+'</div>'}
 function noData(){
@@ -266,6 +266,14 @@ SHEETS.person=function(st){
  o+=fld('Orders',O.length?O.slice(0,12).map(function(x){return '<div class="tl"><small>'+h(fmtD(x.date,TODAY)||'No date')+'</small> · '+h(x.product||(x.src==='seed'?'Order (from last order date)':'Order'))+(Number(x.qty)>1?' x'+h(x.qty):'')+(x.amount?' · '+h(fmtRp(x.amount)):'')+'</div>'}).join('')+(O.length>12?'<p class="note">'+(O.length-12)+' older orders not shown.</p>':''):'<p class="note">No orders logged.</p>');
  return o};
 
+SHEETS.contact=function(st){
+ var p=person(st.id);if(!p)return null;
+ return '<h2 id="shT">Add phone or IG</h2><p class="lead">'+h(nameOf(p))+'</p>'+
+  fld('Phone','<input class="inp" type="tel" inputmode="tel" data-k="phone" value="'+h(st.phone)+'" placeholder="0812 3456 7890" autocomplete="off" autofocus>')+
+  fld('Instagram username','<input class="inp" data-k="ig" value="'+h(st.ig)+'" placeholder="username" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">')+
+  (st.msg?'<p class="msg bad" role="alert">'+h(st.msg)+'</p>':'<p class="note">Fill in one or both. The WhatsApp or Instagram button shows once it is saved.</p>')+
+  '<button class="btn" data-act="cSave"'+(st.busy?' disabled':'')+'>'+(st.busy?'Saving…':'Save')+'</button>'};
+
 SHEETS.order=function(st){
  var p=st.id?person(st.id):null,o='<h2 id="shT">Log an order</h2>';
  if(!p){o+=fld('Who ordered','<input class="inp" data-k="q" value="'+h(st.q||'')+'" placeholder="Search name, phone or Instagram…" autocomplete="off" autofocus><div id="ores" style="margin-top:6px">'+pickRes(st.q)+'</div>');return o}
@@ -326,6 +334,19 @@ var ACT={
  close:function(){closeSheet()},
  person:function(a){var id=pid(a),p=person(id);if(!p){toast('That person is not in your list any more. Refresh to update.');return}openSheet('person',{id:id,next:String(p.nextAction||''),nd:pd(p.nextDate)})},
  done:function(a){var p=person(pid(a));if(!p)return;openSheet('done',{id:String(p.id),result:'',note:'',next:String(p.nextAction||''),nd:'',move:'',reason:''})},
+ contact:function(a){var p=person(pid(a));if(!p){toast('That person is not in your list any more. Refresh to update.');return}
+  openSheet('contact',{id:String(p.id),phone:String(p.phone||'').trim(),ig:igN(p.ig)||String(p.ig||'').trim(),msg:'',busy:false,back:!!(SH&&SH.kind==='person')})},
+ cSave:function(){
+  var st=SH.st;if(st.busy)return;var p=person(st.id);if(!p){closeSheet();toast('That person is not in your list any more. Refresh to update.');return}
+  var c=contactCheck(st.phone,st.ig);
+  if(c.error){st.msg=c.message;drawSheet();return}
+  st.busy=true;st.msg='';drawSheet();
+  saveContact(st.id,c.set).then(function(){
+   if(!SH||SH.st!==st){onData();toast('Saved');return}
+   closeSheet();onData();
+   var q=person(st.id);if(st.back&&q)openSheet('person',{id:st.id,next:String(q.nextAction||''),nd:pd(q.nextDate)});
+   toast('Saved')},
+   function(e){st.busy=false;st.msg=contactWhy(e);if(SH&&SH.st===st)drawSheet();else toast('Not saved: '+st.msg)})},
  order:function(a){var id=pid(a);openSheet('order',{id:id,global:!id,q:'',date:TODAY,product:'',qty:'1',amount:'',note:''})},
  showall:function(){UI.showAll=!UI.showAll;render()},
  older:function(){UI.showOlder=!UI.showOlder;render()},

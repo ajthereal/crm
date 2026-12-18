@@ -107,7 +107,7 @@ function action(b){
  tab('stagelog').push(JSON.parse(JSON.stringify(res.line)));
  return {ok:true,person:{id:res.line.personId,name:res.line.name,from:res.line.from,to:res.line.to}}}
 function op(b,today,pid){
- if(b.op==='ping')return {ok:true,crm:2};
+ if(b.op==='ping')return {ok:true,crm:3};
  if(b.op==='set'){
   var v=crmSetFields_(b.set);if(v.error)return JSON.parse(JSON.stringify(v));
   var row=findRow(pid);if(!row||row.stage==='Merged')return {error:'not-found',message:'This person is not in the people tab any more. Refresh and try again.'};
