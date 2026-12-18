@@ -426,15 +426,17 @@ t('settleLine: the Scoreboard wording, singular day, last day of the month',func
  eq(L.settleLine(L.settleInfo('2026-12-30',14)),'Settle-by date Dec 14 passed · 1 day left this month.');
  eq(L.settleLine(L.settleInfo('2026-12-31',14)),'Settle-by date Dec 14 passed · Last day of the month.');
  eq(L.settleLine(L.settleInfo('2027-02-28',28)),'Settle by today (Feb 28) · Last day of the month.')});
-t('Today GSV label: settle by up to and on the settle day, then GSV this month; error states unchanged',function(){
+t('Today GSV label: settle by up to and on the settle day, then settle date passed; error states unchanged',function(){
  eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-10',14)).label,'of 10,000 GSV · settle by Dec 14');
  eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-14',14)).label,'of 10,000 GSV · settle by Dec 14');
- eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-18',14)).label,'of 10,000 GSV');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-18',14)).label,'of 10,000 GSV · Dec 14 settle date passed');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-15',14)).label,'of 10,000 GSV · Dec 14 settle date passed','the day after the settle day');
  eq(L.gsvCell(null,10000,'',0,L.settleInfo('2026-12-10',14)).label,'of 10,000 GSV · settle by Dec 14','no GSV row yet still shows the settle day');
  eq(L.gsvCell(null,10000,'token',0,L.settleInfo('2026-12-10',14)).label,'GSV unavailable');
  eq(L.gsvCell(null,10000,'',1,L.settleInfo('2026-12-10',14)).label,'Reading GSV…');
  eq(L.gsvCell(50,0,'',0,L.settleInfo('2026-12-10',14)).label,'GSV · settle by Dec 14','no target, before the settle day');
- eq(L.gsvCell(50,'','',0,L.settleInfo('2026-12-18',14)).label,'GSV this month','missing target, after the settle day')});
+ eq(L.gsvCell(50,'','',0,L.settleInfo('2026-12-18',14)).label,'GSV this month · Dec 14 settle date passed','missing target, after the settle day');
+ eq(L.gsvCell(50,0,'',0,L.settleInfo('2027-02-20',5)).label,'GSV this month · Feb 5 settle date passed','another month and settle day')});
 t('settleDay: default 14, saved with the targets, read back from crmcfg',function(){
  eq(L.CFG_DEF.settleDay,14);var M=mk({});eq(M.cfg.settleDay,14);eq(L.todayStats(M).settle.passed,true);
  eq(mk({},'2026-12-10').cfg.settleDay,14);eq(L.todayStats(mk({},'2026-12-10')).settle.daysToSettle,4);

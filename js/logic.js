@@ -271,13 +271,14 @@ function todayStats(M){
    No target (0 or missing): "GSV this month". of is still returned (the target as text) but Today no longer shows it.
    The team volume read failed (and no copy on this device), or it is still on its first read: a dash, never a broken cell.
    si (optional, from settleInfo): up to and on the settle day the label reads "of 10,000 GSV · settle by Dec 14"
-   ("GSV · settle by Dec 14" with no target). */
+   ("GSV · settle by Dec 14" with no target); after it, "of 10,000 GSV · Dec 14 settle date passed"
+   ("GSV this month · Dec 14 settle date passed" with no target). Without si: "of 10,000 GSV" / "GSV this month". */
 function gsvCell(gsv,target,err,reading,si){
  var tg=+target||0,has=gsv!=null&&isFinite(+gsv);
  if(!has&&err)return {big:'–',of:'',label:'GSV unavailable',pct:0,win:false};
  if(!has&&reading)return {big:'–',of:'',label:'Reading GSV…',pct:0,win:false};
  var n=has?+gsv:0;
- return {big:fmtN(n),of:fmtN(tg),label:(tg>0?'of '+fmtN(tg)+' GSV':si&&!si.passed?'GSV':'GSV this month')+(si&&!si.passed?' · settle by '+fmtD(si.settleDate):''),pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
+ return {big:fmtN(n),of:fmtN(tg),label:(tg>0?'of '+fmtN(tg)+' GSV':si&&!si.passed?'GSV':'GSV this month')+(!si?'':si.passed?' · '+fmtD(si.settleDate)+' settle date passed':' · settle by '+fmtD(si.settleDate)),pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
 /* ---------- settle points by a day of the month (GSV month still ends on the last day) ----------
    settleDay is kept to 1..28 (a bad or missing value reads as 14). daysLeftMonth counts to the month's last day,
    the same as the Scoreboard always has (Dec 18 -> 13). On the settle day itself daysToSettle is 0. */

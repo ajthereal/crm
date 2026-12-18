@@ -80,16 +80,20 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 #nav button[aria-current="page"]{color:var(--tint)}
 #nav button[aria-current="page"] svg{stroke-width:2.2}
 #nav button:active{opacity:.6}
-/* iPhone (below 768px): the page itself never scrolls. #shell is a fixed box sized from the viewport units (never bottom:0 or
-   height:100%: in an iOS home-screen app those can come out shorter than the screen and leave a band under the tab bar).
-   100dvh in a Safari tab (follows the toolbar), 100lvh in the home-screen app. #main is the only scroller and runs under the
-   floating glass tab bar, which sits just above the home indicator. */
+/* iPhone (below 768px): the page itself never scrolls. #main is the only scroller and runs under the floating glass tab bar,
+   which sits just above the home indicator.
+   Safari tab: #shell is a fixed box sized from the viewport units (100dvh follows the moving toolbar; bottom:0 there can
+   lag behind the toolbar and leave a band under the tab bar).
+   Home-screen app (display-mode:standalone): there is no moving toolbar, and the vh units can't be trusted: 100lvh reported
+   the whole screen while the real web view was shorter (status bar style "default"), so the tab bar sat below the visible
+   area. So there #shell is pinned with inset 0 (top/left/right/bottom 0, height auto): a fixed box with all four edges at 0
+   is exactly the layout viewport, i.e. the real visible web view, whatever iOS reports for vh. */
 @media (max-width:767.98px){
  html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--canvas)}
  body{min-height:0}
  #shell{position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;min-height:0;overflow:hidden;background:var(--canvas)}
  @supports (height:100dvh){#shell{height:100dvh}}
- @media (display-mode:standalone){#shell{height:100vh}@supports (height:100lvh){#shell{height:100lvh}}}
+ @media (display-mode:standalone){#shell{top:0;left:0;right:0;bottom:0;height:auto}}
  #main{position:absolute;top:0;left:0;right:0;bottom:0;max-width:none;margin:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
   scroll-padding-top:calc(var(--st) + 16px);scroll-padding-bottom:calc(var(--pill-b) + var(--pill-h) + 16px);
   padding:calc(var(--st) + 16px) max(calc(16px + var(--sr)),calc((100% - 648px) / 2)) calc(var(--pill-b) + var(--pill-h) + 16px) max(calc(16px + var(--sl)),calc((100% - 648px) / 2))}
@@ -405,6 +409,7 @@ input[type=date].inp::-webkit-date-and-time-value{text-align:left}
 .divider{height:1px;background:var(--line);margin:28px 0 4px}
 .sheet .divider+h3{margin-top:20px}
 .ver{color:var(--ink-2);font-size:13px;text-align:center;margin:26px 0 0}
+.diag{color:var(--ink-2);opacity:.75;font-size:11.5px;text-align:center;margin:4px 0 0;font-variant-numeric:tabular-nums}
 
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(var(--pill-b) + var(--pill-h) + 12px);transform:translate(-50%,16px);opacity:0;pointer-events:none;z-index:60;background:var(--ink);color:var(--canvas);

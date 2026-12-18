@@ -318,9 +318,16 @@ SHEETS.settings=function(st){
  o+='<div class="divider"></div><h3 style="margin-top:14px">Setup</h3><ol class="setup"><li>In your Apps Script project, paste the new CRM script over the whole crm file and save.</li><li>Deploy > Manage deployments > Edit > Version: New version > Deploy.</li><li>Press Check Apps Script below. It should say Up to date.</li></ol>';
  o+='<button class="btn alt" data-act="ping"'+(st.busy==='ping'?' disabled':'')+'>'+(st.busy==='ping'?'Checking…':'Check Apps Script')+'</button>'+(st.pingMsg?'<p class="msg '+st.pingOk+'">'+h(st.pingMsg)+'</p>':'');
  if(Q.length)o+='<div class="divider"></div><h3 style="margin-top:14px">Waiting changes</h3><p class="note" style="margin-left:0">'+plural(Q.length,'change')+' on this device not in the Sheet yet'+(Q.some(function(x){return x.block})?': '+h(Q.filter(function(x){return x.block})[0].block):'.')+'</p><div class="btns"><button class="btn alt" data-act="qretry">Try again</button><button class="btn danger" data-act="qdiscard">Discard them</button></div>';
- return o+'<p class="ver" translate="no">CRM v3</p>'};
+ return o+'<p class="ver" translate="no">CRM v3</p>'+(st.diag?'<p class="diag" translate="no">'+h(st.diag)+'</p>':'')};
 function syncSt(){if(!SH)return;var p=person(SH.st.id);if(p){SH.st.next=String(p.nextAction||'');SH.st.nd=pd(p.nextDate)}}
-function settingsState(){var c=M.cfg,st={url:CFG.url,token:CFG.token,sources:c.sourceList.join(', ')};CFGF.forEach(function(f){st['c_'+f[0]]=String(c[f[0]])});return st}
+/* one muted line at the bottom of Settings, to check a real phone from a screenshot: the web view's height against the
+   screen's, the home indicator inset (env(safe-area-inset-bottom) read off a hidden probe), and home-screen app or browser */
+function screenDiag(){
+ var n=0;try{var pr=document.createElement('div');pr.style.cssText='position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)';
+  document.body.appendChild(pr);n=Math.round(parseFloat(getComputedStyle(pr).paddingBottom)||0);pr.remove()}catch(e){console.warn('inset probe',e)}
+ var sa=false;try{sa=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){}
+ return 'Screen: '+window.innerHeight+' of '+(screen&&screen.height||'?')+' · bottom inset '+n+' · '+(sa?'standalone':'browser')}
+function settingsState(){var c=M.cfg,st={url:CFG.url,token:CFG.token,sources:c.sourceList.join(', '),diag:screenDiag()};CFGF.forEach(function(f){st['c_'+f[0]]=String(c[f[0]])});return st}
 
 /* ---------- actions ---------- */
 function send(b,label){enqueue(b,label);render()}
