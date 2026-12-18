@@ -40,7 +40,7 @@ If the app asks for a connection, paste the Apps Script `/exec` link and the sec
 - `js/logic.js`: all the rules and numbers (no page code; also runs in node).
 - `js/data.js`: reading the Sheet, the change queue, plain error messages.
 - `js/app.js`: the screens and sheets.
-- `sw.js`: offline shell (bump `V` and the `?v=` numbers when a file changes).
+- `sw.js`: offline shell. The page is network first (a new release shows on the next open; the cached copy is only for offline), versioned files are cache first. Bump `V` and the `?v=` numbers when a file changes. The app checks for a new `sw.js` on every open and return, and reloads once when a new version takes over (if a sheet is open it says so and waits).
 - `apps-script/crm.gs` and `crm-paste.txt`: the crm file (same content).
 - `tests/logic.test.js`: `node tests/logic.test.js`.
 - `tests/mock-server.js`: `node tests/mock-server.js`, then open http://localhost:8787/crm/ and connect with link `http://localhost:8787/exec` and secret code `demo` (made-up people). `--old` acts like the Apps Script before the update.

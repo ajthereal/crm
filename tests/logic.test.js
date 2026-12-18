@@ -439,5 +439,9 @@ t('settleDay: default 14, saved with the targets, read back from crmcfg',functio
  var M2=mk({crmcfg:[{key:'settleDay',value:'10'}]});eq(M2.cfg.settleDay,10);
  ok(L.cfgRows(M2.cfg).some(function(r){return r.key==='settleDay'&&r.value==='10'}))});
 
+t('updateAction: first install no reload, a new version reloads once, waits while a sheet is open',function(){
+ eq(L.updateAction(false,false,false),'none','first install is not an update');eq(L.updateAction(true,false,false),'reload');
+ eq(L.updateAction(true,true,false),'none','only once');eq(L.updateAction(true,false,true),'wait');eq(L.updateAction(true,true,true),'none')});
+
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);

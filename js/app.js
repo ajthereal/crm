@@ -324,12 +324,14 @@ function settingsState(){var c=M.cfg,st={url:CFG.url,token:CFG.token,sources:c.s
 
 /* ---------- actions ---------- */
 function send(b,label){enqueue(b,label);render()}
-/* a WhatsApp or Instagram tap counts as a chat with that person, once a day (Done adds its own line later) */
+/* a WhatsApp or Instagram tap counts as a chat with that person, once a day (Done adds its own line later).
+   Runs inside the tap itself: on iPhone the app is suspended the moment WhatsApp opens, so a timer might never run.
+   The change is saved on this device at once; the screen redraws just after (later=true), so the link still opens. */
 var TAPPED={};
 function countTap(id,how){
  if(!M||TAPPED[TODAY+'|'+id])return;
  var b=tapOp(M,id,how,TODAY);if(!b)return;
- TAPPED[TODAY+'|'+id]=1;send(b,'Counted as a chat')}
+ TAPPED[TODAY+'|'+id]=1;enqueue(b,'Counted as a chat',true)}
 var ACT={
  tab:function(a){UI.tab=a.getAttribute('data-v');UI.showAll=false;saveUI();render();scrollTop0()},
  refresh:function(){refresh()},
@@ -431,8 +433,8 @@ var ACT={
 };
 document.addEventListener('click',function(e){
  var m=e.target.closest('a[data-m]');if(m){var mid=pid(m),how=m.getAttribute('data-m');UI.method[mid]=how;
-  /* no preventDefault: the link still opens WhatsApp or Instagram. The count is saved just after, so the page redraws once the tap is done. */
-  setTimeout(function(){try{countTap(mid,how)}catch(err){console.error(err);toast('This chat was not counted: '+String(err&&err.message||err).slice(0,120))}},0);return}
+  /* no preventDefault: the link still opens WhatsApp or Instagram. The count is saved now (before the app is suspended); the redraw waits. */
+  try{countTap(mid,how)}catch(err){console.error(err);toast('This chat was not counted: '+String(err&&err.message||err).slice(0,120))}return}
  var a=e.target.closest('[data-act]');if(!a||a.disabled)return;
  var f=ACT[a.getAttribute('data-act')];if(!f)return;
  if(a.tagName==='A')return;
@@ -446,10 +448,42 @@ document.addEventListener('input',function(e){
  else if(k==='amount'){var v=document.getElementById('amtv');if(v)v.textContent=num(el.value)?fmtRp(num(el.value)):'Leave empty if you do not know.'}
  else if(k==='nd'&&SH.kind==='done'){drawSheet()}});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&SH)closeSheet()});
-document.addEventListener('visibilitychange',function(){if(document.hidden)return;var t=todayIn();if(t!==TODAY||Date.now()-D.at>5*60000){if(connected())refresh(true);else onData()}});
+document.addEventListener('visibilitychange',function(){
+ if(document.hidden)return;
+ if(UPD.wait&&!SH){reloadForUpdate();return}
+ checkUpdate();
+ var t=todayIn();
+ /* a new day: rebuild at once so "chats today" starts again from 0, even before the Sheet answers (or with no connection) */
+ if(t!==TODAY){rebuild();render()}
+ if(t!==TODAY||Date.now()-D.at>5*60000){if(connected())refresh(true);else onData()}});
 window.addEventListener('error',function(e){toast('Something went wrong: '+String(e.message||'').slice(0,120))});
+
+/* ---------- app updates ----------
+   sw.js loads the page from the network first. Here: look for a new sw.js on every open and every return to the app,
+   and when a new version takes over, reload once so its files are used (not while a sheet is open: then wait). */
+var UPD={reg:null,had:false,done:false,wait:false,told:false};
+function updWhy(e){
+ /* offline is normal (the app works from its copy); anything else is said once */
+ if(navigator.onLine===false||UPD.told||(e&&e.name==='InvalidStateError'))return;UPD.told=true;
+ toast('Could not check for a new version of the app: '+String(e&&e.message||e).slice(0,100))}
+function checkUpdate(){if(!UPD.reg)return;try{UPD.reg.update().catch(function(e){console.warn('sw update',e);updWhy(e)})}catch(e){console.warn('sw update',e);updWhy(e)}}
+function reloadForUpdate(){
+ UPD.done=true;UPD.wait=false;
+ /* a change on its way to the Sheet finishes first, so a reload can't send it twice */
+ function go(){location.reload()}
+ if(typeof FL!=='undefined'&&FL)FL.then(go,go);else go()}
+function startUpdates(){
+ if(!('serviceWorker' in navigator)||!(location.protocol==='https:'||location.hostname==='localhost'))return;
+ var sw=navigator.serviceWorker;UPD.had=!!sw.controller;
+ sw.addEventListener('controllerchange',function(){
+  var a=updateAction(UPD.had,UPD.done||UPD.wait,!!SH);
+  UPD.had=true;
+  if(a==='reload')reloadForUpdate();
+  else if(a==='wait'){UPD.wait=true;toast('A new version is ready. Close this and reopen the app to load it.')}});
+ sw.register('sw.js').then(function(reg){UPD.reg=reg;checkUpdate()},function(e){console.warn('sw register',e);
+  if(navigator.onLine!==false)toast('The app could not set up its offline copy and updates: '+String(e&&e.message||e).slice(0,100))})}
 
 /* ---------- start ---------- */
 cfgLoad();rebuild();render();
 if(!connected())openSheet('settings',settingsState());else refresh(true);
-if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(function(){});
+startUpdates();

@@ -82,7 +82,10 @@ function pull(){
 
 /* ---------- the change queue: one change at a time, in order, kept until Apps Script answers ok ---------- */
 function saveQ(){lsSet(K.queue,Q)}
-function enqueue(b,label){Q.push({id:uid(),b:b,label:label||'Saved',t:Date.now(),block:''});saveQ();if(typeof onData==='function')onData();return flush()}
+/* the change is written to this device (localStorage) before anything else, so it survives the app being closed or suspended.
+   later: redraw just after instead of now (a WhatsApp or Instagram tap: redrawing removes the link before it can open) */
+function enqueue(b,label,later){Q.push({id:uid(),b:b,label:label||'Saved',t:Date.now(),block:''});saveQ();
+ if(typeof onData==='function'){if(later)setTimeout(onData,0);else onData()}return flush()}
 var FL=null,FLT=0,NETTOLD=0;
 function flush(){
  if(FL)return FL;

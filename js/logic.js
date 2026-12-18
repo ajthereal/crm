@@ -310,6 +310,12 @@ function doneSet(p,o,today){
  if(String(p.waiting)==='1')s.waiting='';
  return s}
 
+/* ---------- app updates ---------- */
+/* a new service worker took over: what to do. hadCtl: the page already had one when it opened (false on the very first
+   install, which is not a new version); done: already reloaded or asked once; busy: a sheet is open (typing could be lost).
+   'none', 'reload' now, or 'wait' (tell them, and reload once the sheet is closed and the app opens again). */
+function updateAction(hadCtl,done,busy){if(!hadCtl||done)return 'none';return busy?'wait':'reload'}
+
 /* ---------- search ---------- */
 function search(people,q,max){
  q=String(q||'').trim().toLowerCase();if(!q)return [];
@@ -382,4 +388,4 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
  powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
- phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved};
+ phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved,updateAction:updateAction};
