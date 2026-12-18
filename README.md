@@ -7,7 +7,7 @@ Four screens:
 - **Today**: the power hour. One ranked list: hot deals, overdue follow-ups, due today, stalled people, reorders due, Not Now people to try again, and new names never contacted. Done logs what happened, the next step and the date in one sheet.
 - **Pipeline**: this month only, two tracks. Customers (New, Talking, Presented, Closed this month) and Builders (Warming Partner, Partner this month).
 - **Customers**: everyone who is a customer or has ordered, grouped by reorder timing (Due, Slipping, Lapsed, Active, No order date) plus VIP. Log an order from any row or from + Order.
-- **Scoreboard**: closes against the target, chats, presentations, new names, builders, orders, revenue, GV, stage moves and closes by source, for any month. Settings (gear) holds targets, goals, sources, the connection and the Apps Script check.
+- **Scoreboard**: GSV this month against the GSV target (from HQ's team volume update, with its as-of date), closes against the closes target, chats, presentations, new names, builders, orders, revenue, GV, stage moves and closes by source, for any month. Settings (gear) holds targets, goals, sources, the connection and the Apps Script check.
 
 ## Data
 
@@ -19,7 +19,8 @@ Everything is in the HQ Data Google Sheet, through the same Apps Script web app 
 | purchases | the order log, append only. `src` = `seed` (backfilled from lastOrder, never counts as a close), `crm` (logged here), empty (logged in HQ) |
 | touchlog | contact log, append only |
 | stagelog | stage history, append only (starts Dec 17, 2026) |
-| crmcfg | settings as `key`, `value` rows (targets, goals, sources, reorder window) |
+| crmcfg | settings as `key`, `value` rows (GSV target, targets, goals, sources, reorder window) |
+| teamdata | read only: GSV = the last `tov` row with scope `personal` for the month; as-of date = latest `snap` row of PT. ALVACY HANA UTAMA (or `pv` asof, or the tov note's date). If it can't be read, the ring says so and the rest works. |
 
 The app never rewrites the people tab. Its writes are single changes the Apps Script checks: `move` and `no` (already live), plus `set` (next step, next date, last contact, source, hot, waiting) and `order` (one purchases row, sent twice is saved once) from the new crm file. Settings rewrite only the small crmcfg tab, and only if nobody changed it since it was read.
 

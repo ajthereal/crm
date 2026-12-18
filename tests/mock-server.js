@@ -84,7 +84,8 @@ function seed(){
   if(p.stage==='Not Now'&&stagelog.filter(function(x){return x.to==='Not Now'}).length<1)sl(T,p,'Prospect','Not Now','money')});
  sl(T,people[people.length-1],'Closing','Customer');   /* a Merged person's close: ignored */
  var crmcfg=[{key:'closeTarget',value:'10'},{key:'powerHour',value:'15'},{key:'sources',value:'Instagram,WhatsApp,Referral,Quiz,Event,Tennis,Church,Other'}];
- DB={people:people,purchases:purchases,touchlog:touchlog,stagelog:stagelog,crmcfg:crmcfg};
+ var teamdata=[{type:'tov',period:'2026-12',scope:'personal',value:'66,00',note:''},{type:'snap',period:'2026-12-13',scope:'PT. ALVACY HANA UTAMA',value:'66,00',note:''}];
+ DB={people:people,purchases:purchases,touchlog:touchlog,stagelog:stagelog,crmcfg:crmcfg,teamdata:teamdata};
 }
 seed();
 

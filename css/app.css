@@ -288,10 +288,12 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .ring .lab{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .lab b{font-family:var(--display);font-weight:700;font-size:46px;line-height:1;letter-spacing:-.02em}
 .ring .lab span{color:var(--ink-2);font-size:13px;margin-top:4px}
+.ring .lab b.lg{font-size:36px}.ring .lab b.xl{font-size:29px}
 .ringcard p{margin:6px 0 0;color:var(--ink-2);font-size:14px;line-height:1.45;text-wrap:pretty}
 .ringcard h2{font-size:21px}
 .ringcard.hit h2{color:var(--accent-ink)}
 @media (max-width:380px){.ring{width:120px;height:120px}.ring .lab b{font-size:38px}.ringcard{gap:16px}}
+@media (max-width:380px){.ring .lab b.lg{font-size:29px}.ring .lab b.xl{font-size:24px}}
 .goals{padding:6px 18px}
 .goal{padding:12px 0}
 .goal+.goal{box-shadow:inset 0 1px 0 var(--line)}

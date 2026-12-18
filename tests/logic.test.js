@@ -32,8 +32,9 @@ t('num reads amounts in any form, fmtRp writes Rp id-ID without decimals',functi
  var s=L.fmtRp(1500000);ok(/^Rp\s?1\.500\.000$/.test(s),s);ok(!/,\d/.test(L.fmtRp(2500.4)))});
 t('cfgFrom: defaults, overrides, bad values ignored, source list',function(){
  var c=L.cfgFrom([{key:'closeTarget',value:'12'},{key:'powerHour',value:'abc'},{key:'sources',value:'A, B ,,C'},{key:'other',value:'1'}]);
- eq(c.closeTarget,12);eq(c.powerHour,15);eq(c.vipAmount,5000000);eq(c.sourceList,['A','B','C']);eq(c.lapsedDays,60);
- var rows=L.cfgRows(c);eq(rows.filter(function(r){return r.key==='sources'})[0].value,'A,B,C');eq(rows.length,11)});
+ eq(c.closeTarget,12);eq(c.powerHour,15);eq(c.vipAmount,5000000);eq(c.sourceList,['A','B','C']);eq(c.lapsedDays,60);eq(c.gsvTarget,10000);
+ var rows=L.cfgRows(c);eq(rows.filter(function(r){return r.key==='sources'})[0].value,'A,B,C');eq(rows.length,12);
+ eq(rows.filter(function(r){return r.key==='gsvTarget'})[0].value,'10000');eq(L.cfgFrom([{key:'gsvTarget',value:'12000'}]).gsvTarget,12000)});
 
 /* ---------- power hour ---------- */
 var PH=[
@@ -180,6 +181,45 @@ t('scoreboard: chats, presentations, new names, builders, orders without seed ro
  eq(s.bySource.map(function(g){return g.source+':'+g.list.length}),['Instagram:2','Not set:2']);
  var n=L.scoreboard(mk(d),'2026-11');eq(n.presentations,1);eq(n.chats,1);eq(n.closeCount,1);
  eq(L.todayStats(mk(d)),{chatsToday:1,presentations:2,closes:4,closeTarget:10})});
+
+/* ---------- GSV from teamdata ---------- */
+t('gsvNum reads numbers and decimal-comma text',function(){
+ eq(L.gsvNum(66),66);eq(L.gsvNum('3002,90'),3002.9);eq(L.gsvNum('82416,47'),82416.47);eq(L.gsvNum(' 66,00 '),66);
+ eq(L.gsvNum('3004.8'),3004.8);eq(L.gsvNum('82.416,47'),82416.47);eq(L.gsvNum('1,234.5'),1234.5);eq(L.gsvNum('0,00'),0);
+ eq(L.gsvNum(''),null);eq(L.gsvNum('n/a'),null);eq(L.gsvNum(null),null)});
+var TDR=[
+ {type:'tov',period:'2026-11',scope:'org',value:'47647,10',note:'per 26 Nov 23:31'},
+ {type:'tov',period:'2026-11',scope:'personal',value:'891,90',note:''},
+ {type:'snap',period:'2026-11-27',scope:'PT. ALVACY HANA UTAMA',value:'891,90',note:'{}'},
+ {type:'snap',period:'2026-11-28',scope:'DAMAI PUTRA FITRYAN',value:'7070,10',note:'{}'},
+ {type:'tov',period:'2026-11',scope:'personal',value:'894,90',note:'per 28 Nov 08:00'},
+ {type:'tov',period:'2026-11',scope:'personal',value:'3002,90',note:''},
+ {type:'tov',period:'2026-11',scope:'leg:Yovita Amanda',value:'79,00',note:''},
+ {type:'pdl',period:'2026-12-14',scope:'personal',value:'10000,00',note:'hard deadline'},
+ {type:'tov',period:'Tue Dec 01 2026 00:00:00 GMT+0700 (Western Indonesia Time)',scope:'personal',value:'66,00',note:''},
+ {type:'snap',period:'2026-12-13',scope:'PT. ALVACY HANA UTAMA',value:'66,00',note:'{}'},
+ {type:'snap',period:'2026-12-09',scope:'PT. ALVACY HANA UTAMA',value:'20,00',note:'{}'},
+ {type:'snap',period:'2026-12-16',scope:'Someone Else',value:'5,00',note:'{}'}];
+t('gsvFor: last personal tov row of the month wins, comma decimals, other scopes ignored',function(){
+ eq(L.gsvFor(TDR,'2026-11').gsv,3002.9);eq(L.gsvFor(TDR,'2026-12').gsv,66);
+ eq(L.gsvFor(TDR.slice(0,5),'2026-11').gsv,894.9,'without the later rows the earlier one is the last')});
+t('gsvFor: as-of = latest snap of his own account in that month, or a date in the tov note',function(){
+ eq(L.gsvFor(TDR,'2026-12').asOf,'2026-12-13','not the other account\'s Dec 16 snap');
+ eq(L.gsvFor(TDR,'2026-11').asOf,'2026-11-27','only the winning tov row\'s note counts, and it has none');
+ eq(L.gsvFor(TDR.slice(0,5),'2026-11').asOf,'2026-11-28','the winning row\'s note "per 28 Nov" is later than the Nov 27 snap');
+ eq(L.gsvFor([{type:'tov',period:'2026-10',scope:'personal',value:'3004,80',note:'per 31 Okt'}],'2026-10').asOf,'2026-10-31');
+ eq(L.gsvFor([{type:'tov',period:'2026-09',scope:'personal',value:'3000,00',note:'PDF final'}],'2026-09'),{gsv:3000,asOf:''});
+ eq(L.gsvFor([{type:'tov',period:'2026-11',scope:'personal',value:'3002,90',note:''},{type:'pv',period:'2026-11',scope:'PT. ALVACY HANA UTAMA',value:'3002,90',note:'ltsv:3002.9|asof:2026-11-30'}],'2026-11').asOf,'2026-11-30')});
+t('gsvFor: missing month gives no GSV and no as-of date; bad values are skipped',function(){
+ eq(L.gsvFor(TDR,'2026-08'),{gsv:null,asOf:''});eq(L.gsvFor([],'2026-12'),{gsv:null,asOf:''});eq(L.gsvFor(undefined,'2026-12'),{gsv:null,asOf:''});
+ eq(L.gsvFor([{type:'snap',period:'2026-12-13',scope:'PT. ALVACY HANA UTAMA',value:'66'}],'2026-12'),{gsv:null,asOf:''});
+ eq(L.gsvFor([{type:'tov',period:'2026-12',scope:'personal',value:'66,00'},{type:'tov',period:'2026-12',scope:'personal',value:'oops'}],'2026-12').gsv,66)});
+t('scoreboard carries GSV, its as-of date and the GSV target (crmcfg gsvTarget, default 10000)',function(){
+ var s=L.scoreboard(mk({teamdata:TDR}),'2026-12');eq([s.gsv,s.gsvAsOf,s.gsvTarget],[66,'2026-12-13',10000]);
+ s=L.scoreboard(mk({teamdata:TDR,crmcfg:[{key:'gsvTarget',value:'12000'}]}),'2026-11');eq([s.gsv,s.gsvTarget],[3002.9,12000]);
+ s=L.scoreboard(mk({}),'2026-12');eq([s.gsv,s.gsvAsOf],[null,''])});
+t('fmtN: thousands separators, rounded to whole numbers',function(){
+ eq(L.fmtN(9934),'9,934');eq(L.fmtN(10000),'10,000');eq(L.fmtN(66),'66');eq(L.fmtN(3002.9),'3,003');eq(L.fmtN(6412.4),'6,412');eq(L.fmtN(0),'0');eq(L.fmtN(null),'0')});
 
 /* ---------- search ---------- */
 t('search: name, nickname, Instagram and phone; Merged never in the list given',function(){

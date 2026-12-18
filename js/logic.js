@@ -12,9 +12,9 @@ var CAD_ST=['Relationship','TRME Active'];
 var REASONS=['not interested','money','timing','other'];
 var GROUP={'Namelist':'new','Relationship':'talking','Prospect':'presented','Closing':'presented','Customer':'closed','TRME Active':'closed','Partner':'closed'};
 var HISTORY_START='2026-12-17';
-var CFG_DEF={closeTarget:10,builderTarget:2,chatsGoal:100,presentationsGoal:20,newNamesGoal:40,powerHour:15,vipOrders:3,vipAmount:5000000,
+var CFG_DEF={gsvTarget:10000,closeTarget:10,builderTarget:2,chatsGoal:100,presentationsGoal:20,newNamesGoal:40,powerHour:15,vipOrders:3,vipAmount:5000000,
  sources:'Instagram,WhatsApp,Referral,Quiz,Event,Tennis,Church,Other',dueWindow:7,lapsedDays:60};
-var CFG_KEYS=['closeTarget','builderTarget','chatsGoal','presentationsGoal','newNamesGoal','powerHour','vipOrders','vipAmount','dueWindow','lapsedDays','sources'];
+var CFG_KEYS=['gsvTarget','closeTarget','builderTarget','chatsGoal','presentationsGoal','newNamesGoal','powerHour','vipOrders','vipAmount','dueWindow','lapsedDays','sources'];
 var MON3=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 var MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 var MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -83,7 +83,7 @@ function model(tabs,today){
  Object.keys(orders).forEach(function(k){orders[k].sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.i-a.i})});
  var touch=(tabs.touchlog||[]).map(function(r,i){return {id:String(r.id||''),pid:String(r.pid||''),date:pd(r.date),type:String(r.type||''),result:String(r.result||''),note:String(r.note||''),method:String(r.method||''),i:i}});
  var log=(tabs.stagelog||[]).map(function(r,i){return {date:pd(r.date),pid:String(r.personId||''),name:String(r.name||''),from:String(r.from||''),to:String(r.to||''),reason:String(r.reason||''),via:String(r.via||''),i:i}}).filter(function(x){return x.date&&x.pid});
- return {today:today,people:people,byId:byId,orders:orders,touch:touch,log:log,cfg:cfgFrom(tabs.crmcfg),purchasesAll:tabs.purchases||[]}}
+ return {today:today,people:people,byId:byId,orders:orders,touch:touch,log:log,cfg:cfgFrom(tabs.crmcfg),purchasesAll:tabs.purchases||[],teamdata:Array.isArray(tabs.teamdata)?tabs.teamdata:[]}}
 
 /* ---------- one person's timing ---------- */
 function isClosed(st){return CLOSED.indexOf(st)>-1}
@@ -205,10 +205,46 @@ function pipeline(M){
   build:{warming:st(['Warming Partner']).sort(byNext),partners:movesIn(M,ym,['Partner'])},
   incomplete:ym<=HISTORY_START.slice(0,7)}}
 
+/* ---------- GSV from HQ's teamdata tab (type, period, scope, value, note), written by the team volume update ----------
+   GSV for a month = the last 'tov' row (sheet order) for that month with scope 'personal'; rows are appended, so the last wins.
+   Values are often text with a decimal comma ("3002,90"). */
+function gsvNum(v){
+ if(typeof v==='number')return isFinite(v)?v:null;
+ var s=String(v==null?'':v).replace(/[\s\u00a0]/g,'');if(!s)return null;
+ var c=s.lastIndexOf(','),d=s.lastIndexOf('.');
+ if(c>-1&&d>-1){if(c>d)s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'')}
+ else if(c>-1)s=(s.split(',').length>2)?s.replace(/,/g,''):s.replace(',','.');
+ else if(s.split('.').length>2)s=s.replace(/\./g,'');
+ if(!/^-?\d+(\.\d+)?$/.test(s))return null;
+ return parseFloat(s)}
+var GSV_ME='pt. alvacy hana utama';
+var MON_ID={jan:1,feb:2,mar:3,apr:4,may:5,mei:5,jun:6,jul:7,aug:8,agu:8,ags:8,agt:8,sep:9,oct:10,okt:10,nov:11,dec:12,des:12};
+function lc(v){return String(v==null?'':v).trim().toLowerCase()}
+/* a Sheet can turn "2026-12" into a date cell: read either back as yyyy-mm */
+function ymOf(v){var s=String(v==null?'':v).trim(),m=/^(\d{4})-(\d{1,2})$/.exec(s);if(m)return m[1]+'-'+('0'+m[2]).slice(-2);return pd(s).slice(0,7)}
+/* "per 27 Nov 08:33" or "per 31 Okt" in a tov note: that day in month ym */
+function noteDate(note,ym){
+ var m=/(\d{1,2})\s+([A-Za-z]{3})/.exec(String(note||''));if(!m)return '';
+ var mo=MON_ID[m[2].toLowerCase()],d=+m[1];if(!mo||d<1||d>31)return '';
+ var iso=ym.slice(0,4)+'-'+('0'+mo).slice(-2)+'-'+('0'+d).slice(-2);
+ return iso.slice(0,7)===ym?iso:''}
+function gsvFor(rows,ym){
+ var gsv=null,last=null,asOf='';
+ (rows||[]).forEach(function(r){
+  if(!r)return;var ty=lc(r.type),sc=lc(r.scope);
+  if(ty==='tov'&&sc==='personal'&&ymOf(r.period)===ym){var n=gsvNum(r.value);if(n!=null){gsv=n;last=r}}
+  else if(ty==='snap'&&sc===GSV_ME){var d=pd(r.period);if(d.slice(0,7)===ym&&d>asOf)asOf=d}
+  else if(ty==='pv'&&sc===GSV_ME&&ymOf(r.period)===ym){var a=/asof:(\d{4}-\d{2}-\d{2})/.exec(String(r.note||''));if(a&&a[1].slice(0,7)===ym&&a[1]>asOf)asOf=a[1]}});
+ if(last){var nd=noteDate(last.note,ym);if(nd>asOf)asOf=nd}
+ if(gsv==null)asOf='';
+ return {gsv:gsv,asOf:asOf}}
+/* GSV for display: rounded to a whole number, with thousands separators (3002.9 -> "3,003") */
+function fmtN(n){n=Math.round(+n||0);try{return n.toLocaleString('en-US',{maximumFractionDigits:0})}catch(e){return String(n)}}
+
 /* ---------- Scoreboard for any month ---------- */
 function scoreboard(M,ym){
  var c=M.cfg,inM=function(d){return !!d&&d.slice(0,7)===ym};
- var closes=closesIn(M,ym);
+ var closes=closesIn(M,ym),G=gsvFor(M.teamdata,ym);
  var chats=M.touch.filter(function(t){return inM(t.date)}).length;
  var L=M.log.filter(function(x){return inM(x.date)&&M.byId[x.pid]});
  var pres=L.filter(function(x){return x.to==='Prospect'||x.to==='Closing'}).length;
@@ -224,7 +260,7 @@ function scoreboard(M,ym){
   if(a==='new')conv.newTalk++;else if(a==='talking')conv.talkPres++;else if(a==='presented')conv.presClosed++});
  var src={};closes.forEach(function(x){var s=String(x.p.source||'').trim()||'Not set';(src[s]=src[s]||[]).push(x)});
  var bySource=Object.keys(src).map(function(k){return {source:k,list:src[k]}}).sort(function(a,b){return (a.source==='Not set')-(b.source==='Not set')||b.list.length-a.list.length});
- return {ym:ym,closes:closes,closeCount:closes.length,closeTarget:c.closeTarget,chats:chats,chatsGoal:c.chatsGoal,presentations:pres,presentationsGoal:c.presentationsGoal,
+ return {ym:ym,gsv:G.gsv,gsvAsOf:G.asOf,gsvTarget:c.gsvTarget,closes:closes,closeCount:closes.length,closeTarget:c.closeTarget,chats:chats,chatsGoal:c.chatsGoal,presentations:pres,presentationsGoal:c.presentationsGoal,
   newNames:newNames,newNamesGoal:c.newNamesGoal,builders:builders,builderTarget:c.builderTarget,orders:orders,revenue:revenue,gv:gv,conv:conv,bySource:bySource,
   incomplete:ym<=HISTORY_START.slice(0,7)}}
 function todayStats(M){
@@ -306,6 +342,6 @@ function applyOp(tabs,b,today){
 
 if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSED:CLOSED,REASONS:REASONS,CFG_DEF:CFG_DEF,HISTORY_START:HISTORY_START,
  pd:pd,dnum:dnum,diso:diso,addD:addD,addM:addM,todayIn:todayIn,monthShift:monthShift,monthName:monthName,fmtD:fmtD,ago:ago,
- phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,isLive:isLive,model:model,
+ phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
  powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS};

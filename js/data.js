@@ -1,12 +1,13 @@
-/* CRM data: the people, purchases (orders), touchlog, stagelog and crmcfg tabs of the HQ Data Google Sheet,
+/* CRM data: the people, purchases (orders), touchlog, stagelog, crmcfg and teamdata (read only, for GSV) tabs of the HQ Data Google Sheet,
    reached through the same AJHQ Apps Script web app that HQ and Library use (same link and secret code).
    The last good read is kept on this device, so the app opens at once and works offline. Changes wait in a queue
    on this device until Apps Script says it saved them. */
 'use strict';
 var CFG={url:'',token:''};
 var K={cfg:'crm-cfg',cache:'crm-cache',queue:'crm-queue',ui:'crm-ui'};
-var TABS=['people','purchases','touchlog','stagelog','crmcfg'];
-var D={base:null,at:0,err:'',warn:'',loading:0,offline:0};
+var TABS=['people','purchases','touchlog','stagelog','crmcfg','teamdata'];
+/* teamErr: why the teamdata tab (GSV) did not come back, or '' ; teamWait: no copy of it on this device yet */
+var D={base:null,at:0,err:'',warn:'',loading:0,offline:0,teamErr:'',teamWait:1};
 var Q=[];
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 var FULLTOLD=0;
@@ -21,7 +22,7 @@ function cfgLoad(){
   if(o&&o.url&&o.token){c={url:String(o.url),token:String(o.token)};lsSet(K.cfg,c)}}
  if(c&&c.url)CFG={url:String(c.url).trim(),token:String(c.token||'').trim()};
  var cache=lsGet(K.cache,null);
- if(cache&&cache.tabs&&Array.isArray(cache.tabs.people)){D.base=fillTabs(cache.tabs);D.at=+cache.at||0}
+ if(cache&&cache.tabs&&Array.isArray(cache.tabs.people)){D.base=fillTabs(cache.tabs);D.at=+cache.at||0;D.teamWait=Array.isArray(cache.tabs.teamdata)?0:1}
  Q=lsGet(K.queue,[]);if(!Array.isArray(Q))Q=[]}
 function cfgSave(url,token){CFG={url:String(url||'').trim(),token:String(token||'').trim()};lsSet(K.cfg,CFG)}
 function connected(){return !!(CFG.url&&CFG.token)}
@@ -30,9 +31,10 @@ function fillTabs(t){var o={};TABS.forEach(function(n){o[n]=Array.isArray(t[n])?
 /* ---------- talking to Apps Script (same calls as Library) ---------- */
 function apiErr(j){var e=new Error(j.error==='server'?'server:'+(j.message||''):String(j.error));e.api=1;e.code=String(j.error);e.msg=j.message?String(j.message):'';return e}
 function getTab(n,cfg){cfg=cfg||CFG;return fetch(cfg.url+'?token='+encodeURIComponent(cfg.token)+'&name='+encodeURIComponent(n),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&j.error)throw apiErr(j);if(!j||!Array.isArray(j.rows))throw new Error('norows');return j.rows})}
-function getTabs(names,cfg){
+/* days=N only trims teamdata's snap rows on the HQ side (older months keep their last snapshot day), other tabs come back whole */
+function getTabs(names,cfg,days){
  cfg=cfg||CFG;
- return fetch(cfg.url+'?token='+encodeURIComponent(cfg.token)+'&name='+names[0]+'&names='+names.join(','),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+ return fetch(cfg.url+'?token='+encodeURIComponent(cfg.token)+'&name='+names[0]+'&names='+names.join(',')+(days>0?'&days='+days:''),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
   if(j&&j.error)throw apiErr(j);
   if(j&&j.tabs)return j.tabs;
   /* an older Apps Script has no batch read: read the tabs one by one */
@@ -65,11 +67,13 @@ function pull(){
  if(!connected())return Promise.reject(new Error('nosync'));
  if(PULL)return PULL;
  D.loading=1;
- PULL=getTabs(TABS).then(function(t){
+ PULL=getTabs(TABS,null,400).then(function(t){
   var p=t.people;
   if(!p||p.error||!Array.isArray(p.rows)){var e=new Error(p&&p.error?p.error:'norows');if(p&&p.error==='token')e=apiErr({error:'token'});throw e}
   var miss=[],tabs={};
-  TABS.forEach(function(n){var x=t[n];if(x&&Array.isArray(x.rows))tabs[n]=x.rows;else{tabs[n]=D.base&&D.base[n]?D.base[n]:[];if(n!=='crmcfg')miss.push(n)}});
+  TABS.forEach(function(n){var x=t[n];if(x&&Array.isArray(x.rows))tabs[n]=x.rows;else{tabs[n]=D.base&&D.base[n]?D.base[n]:[];if(n!=='crmcfg'&&n!=='teamdata')miss.push(n)}});
+  /* teamdata only feeds the GSV ring: if it fails, everything else still works and the ring says why */
+  var td=t.teamdata;D.teamErr=td&&Array.isArray(td.rows)?'':(td&&td.error?String(td.error):'not returned');if(!D.teamErr)D.teamWait=0;
   D.base=fillTabs(tabs);D.at=Date.now();D.err='';D.offline=0;
   D.warn=miss.length?'These tabs did not come back from Apps Script: '+miss.join(', ')+'. Their numbers may be out of date.':'';
   lsSet(K.cache,{at:D.at,tabs:D.base});
@@ -111,7 +115,7 @@ window.addEventListener('online',function(){flush()});
 /* what the screens show: the Sheet copy plus the changes still waiting */
 function viewTabs(today){
  var b=D.base||fillTabs({});
- var T={people:b.people.slice(),purchases:b.purchases.slice(),touchlog:b.touchlog.slice(),stagelog:b.stagelog.slice(),crmcfg:b.crmcfg};
+ var T={people:b.people.slice(),purchases:b.purchases.slice(),touchlog:b.touchlog.slice(),stagelog:b.stagelog.slice(),crmcfg:b.crmcfg,teamdata:b.teamdata};
  Q.forEach(function(it){applyOp(T,it.b,today)});
  return T}
 
