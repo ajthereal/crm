@@ -90,7 +90,7 @@ function renderToday(){
  var s=todayStats(M),list=powerHour(M),ph=phShown(list,M.cfg,UI.showAll),cap=ph.cap,shown=ph.shown;
  var o=header('Today',longDate(TODAY));
  /* GSV this month, the same number and target as the Scoreboard ring (teamdata tab) */
- var g=gsvCell(s.gsv,s.gsvTarget,D.teamErr,D.teamWait&&D.loading);
+ var g=gsvCell(s.gsv,s.gsvTarget,D.teamErr,D.teamWait&&D.loading,s.settle);
  o+='<section class="readout" aria-label="Your numbers"><div class="figs">'+
   '<div class="fig"><b>'+s.chatsToday+'</b><span>chats today</span></div>'+
   '<div class="fig"><b>'+s.presentations+'</b><span>presented this month</span></div>'+
@@ -182,7 +182,10 @@ function renderScore(){
  var o=header('Scoreboard','','<button class="ib" data-act="settings" aria-label="Settings">'+ic('gear',20)+'</button>');
  o+='<div class="mnav"><button class="ib" data-act="ym" data-v="-1" aria-label="Previous month">'+ic('left',18)+'</button><b aria-live="polite">'+monthName(UI.ym)+'</b><button class="ib" data-act="ym" data-v="1" aria-label="Next month"'+(UI.ym>=cur?' disabled':'')+'>'+ic('right',18)+'</button></div>';
  var nd=noData();if(nd)return o+nd;
- var left='';if(UI.ym===cur){var y=+cur.slice(0,4),m=+cur.slice(5,7),dim=new Date(Date.UTC(y,m,0)).getUTCDate(),dl=dim-(+TODAY.slice(8,10));left=dl>0?plural(dl,'day')+' left this month.':'Last day of the month.'}
+ /* current month: days to the settle-by day (Settings) and to the month's last day, plus a tick on the ring at the settle day */
+ var si=UI.ym===cur?settleInfo(TODAY,M.cfg.settleDay):null,left=si?settleLine(si):'',tick='',tickLab='';
+ if(si){var a=2*Math.PI*si.settleDay/si.daysInMonth,ca=Math.cos(a),sa=Math.sin(a);tickLab='Settle by '+fmtD(si.settleDate);
+  tick='<g class="tick"><title>'+h(tickLab)+'</title><line x1="'+(70+52*ca).toFixed(2)+'" y1="'+(70+52*sa).toFixed(2)+'" x2="'+(70+68*ca).toFixed(2)+'" y2="'+(70+68*sa).toFixed(2)+'"/></g>'}
  var need=has?Math.max(0,tg-s.gsv):0,hit=has&&tg>0&&s.gsv>=tg,big=has?fmtN(s.gsv):'0',bc=big.length>6?' xl':big.length>4?' lg':'';
  /* GSV comes from HQ's team volume update (teamdata tab); say plainly when it is missing, unreadable or still loading */
  var src=s.gsvAsOf?'As of '+fmtD(s.gsvAsOf,TODAY)+' · from your team volume update':'From your team volume update',head,sub;
@@ -191,7 +194,7 @@ function renderScore(){
  else if(D.teamErr){head='Could not read team volume.';sub='Apps Script did not send the teamdata tab ('+D.teamErr.slice(0,80)+'). Press refresh to try again.'}
  else if(D.teamWait&&D.loading){head='Reading team volume…';sub=''}
  else{head='No GSV yet for this month.';sub='It comes from your team volume update in HQ.'+(left&&UI.ym===cur?' '+left:'')}
- o+='<div class="sgrid"><section class="panel ringcard'+(hit?' hit':'')+'"><div class="ring" role="img" aria-label="'+(has?h(big)+' of '+h(fmtN(tg))+' GSV':'No GSV for this month')+'"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="bgc" cx="70" cy="70" r="60" fill="none" stroke-width="12"/><circle class="fgc" cx="70" cy="70" r="60" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(2)+'"'+(f>0?'':' style="opacity:0"')+'/></svg>'+
+ o+='<div class="sgrid"><section class="panel ringcard'+(hit?' hit':'')+'"><div class="ring" role="img" aria-label="'+(has?h(big)+' of '+h(fmtN(tg))+' GSV':'No GSV for this month')+(tickLab?'. '+h(tickLab):'')+'"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="bgc" cx="70" cy="70" r="60" fill="none" stroke-width="12"/><circle class="fgc" cx="70" cy="70" r="60" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(2)+'"'+(f>0?'':' style="opacity:0"')+'/>'+tick+'</svg>'+
   '<div class="lab" aria-hidden="true"><b class="'+bc.trim()+'">'+(has?h(big):'–')+'</b><span>of '+h(fmtN(tg))+' GSV</span></div></div><div><h2>'+h(head)+'</h2>'+(sub?'<p>'+h(sub)+'</p>':'')+'</div></section>'+
   '<section class="panel goals" aria-label="Goals">'+metric('closes',s.closeCount,s.closeTarget)+metric('chats logged',s.chats,s.chatsGoal)+metric('presentations',s.presentations,s.presentationsGoal)+metric('new names',s.newNames,s.newNamesGoal)+metric('builders',s.builders,s.builderTarget)+'</section>'+
   '<section class="panel figrow" aria-label="Orders"><div class="fig"><b>'+s.orders+'</b><span>orders</span></div><div class="fig"><b>'+h(fmtRp(s.revenue))+'</b><span>revenue</span></div><div class="fig"><b>'+Math.round(s.gv)+'</b><span>GV</span></div></section></div>';
@@ -301,7 +304,7 @@ SHEETS.source=function(st){var p=person(st.id);if(!p)return null;var srcs=M.cfg.
  return '<h2 id="shT">Where did '+h(nameOf(p))+' come from?</h2><p class="lead">Now: '+h(p.source||'Not set')+'</p><div class="chips" style="margin-top:16px">'+srcs.map(function(s){return '<button class="tc" data-act="ssrc" data-v="'+h(s)+'" aria-pressed="'+(p.source===s)+'">'+h(s)+'</button>'}).join('')+'</div>'+
   (p.source?'<button class="btn alt" data-act="ssrc" data-v="">Clear source</button>':'')};
 
-var CFGF=[['gsvTarget','GSV target'],['closeTarget','Closes target'],['builderTarget','Builders target'],['chatsGoal','Chats goal'],['presentationsGoal','Presentations goal'],['newNamesGoal','New names goal'],['powerHour','Power hour size'],
+var CFGF=[['gsvTarget','GSV target'],['settleDay','Settle points by (day of month)'],['closeTarget','Closes target'],['builderTarget','Builders target'],['chatsGoal','Chats goal'],['presentationsGoal','Presentations goal'],['newNamesGoal','New names goal'],['powerHour','Power hour size'],
  ['vipOrders','VIP: orders in a year'],['vipAmount','VIP: spend in a year (Rp)'],['dueWindow','Reorder window (days)'],['lapsedDays','Lapsed after (days)']];
 SHEETS.settings=function(st){
  var o='<h2 id="shT">Settings</h2>';
@@ -399,7 +402,8 @@ var ACT={
  cfgSave:function(){
   var st=SH.st,c={},bad='';
   CFGF.forEach(function(f){var v=String(st['c_'+f[0]]||'').trim(),n=num(v);if(!/^[\d.,\s]+$/.test(v)||(n<1&&f[0]!=='builderTarget'))bad=bad||f[1];c[f[0]]=Math.round(n)});
-  if(bad){st.cfgMsg=bad+' needs a number'+(bad==='Builders target'?'':' of 1 or more')+'.';st.cfgOk='bad';drawSheet();return}
+  if(!bad&&c.settleDay>28)bad='Settle points by (day of month)';
+  if(bad){st.cfgMsg=bad+(bad==='Settle points by (day of month)'?' needs a day from 1 to 28':' needs a number'+(bad==='Builders target'?'':' of 1 or more'))+'.';st.cfgOk='bad';drawSheet();return}
   c.sourceList=String(st.sources||'').split(/[,\n]/).map(function(s){return s.trim()}).filter(Boolean);
   if(!c.sourceList.length){st.cfgMsg='Add at least one source.';st.cfgOk='bad';drawSheet();return}
   st.busy='cfg';st.cfgMsg='';drawSheet();

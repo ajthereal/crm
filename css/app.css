@@ -284,6 +284,7 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .ring{position:relative;width:148px;height:148px;flex:none}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring .bgc{stroke:var(--sunken)}.ring .fgc{stroke:var(--accent);transition:stroke-dashoffset .7s var(--ease)}
+.ring .tick line{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;opacity:.75}
 .ring .lab{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ring .lab b{font-family:var(--display);font-weight:700;font-size:46px;line-height:1;letter-spacing:-.02em}
 .ring .lab span{color:var(--ink-2);font-size:13px;margin-top:4px}

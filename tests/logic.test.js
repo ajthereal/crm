@@ -33,7 +33,7 @@ t('num reads amounts in any form, fmtRp writes Rp id-ID without decimals',functi
 t('cfgFrom: defaults, overrides, bad values ignored, source list',function(){
  var c=L.cfgFrom([{key:'closeTarget',value:'12'},{key:'powerHour',value:'abc'},{key:'sources',value:'A, B ,,C'},{key:'other',value:'1'}]);
  eq(c.closeTarget,12);eq(c.powerHour,15);eq(c.vipAmount,5000000);eq(c.sourceList,['A','B','C']);eq(c.lapsedDays,60);eq(c.gsvTarget,10000);
- var rows=L.cfgRows(c);eq(rows.filter(function(r){return r.key==='sources'})[0].value,'A,B,C');eq(rows.length,12);
+ var rows=L.cfgRows(c);eq(rows.filter(function(r){return r.key==='sources'})[0].value,'A,B,C');eq(rows.length,13);
  eq(rows.filter(function(r){return r.key==='gsvTarget'})[0].value,'10000');eq(L.cfgFrom([{key:'gsvTarget',value:'12000'}]).gsvTarget,12000)});
 
 /* ---------- power hour ---------- */
@@ -180,7 +180,7 @@ t('scoreboard: chats, presentations, new names, builders, orders without seed ro
  eq(s.conv,{newTalk:1,talkPres:1,presClosed:2,saidNo:1});
  eq(s.bySource.map(function(g){return g.source+':'+g.list.length}),['Instagram:2','Not set:2']);
  var n=L.scoreboard(mk(d),'2026-11');eq(n.presentations,1);eq(n.chats,1);eq(n.closeCount,1);
- eq(L.todayStats(mk(d)),{chatsToday:1,presentations:2,closes:4,closeTarget:10,gsv:null,gsvTarget:10000})});
+ eq(L.todayStats(mk(d)),{chatsToday:1,presentations:2,closes:4,closeTarget:10,gsv:null,gsvTarget:10000,settle:L.settleInfo(TD,14)})});
 
 /* ---------- GSV from teamdata ---------- */
 t('gsvNum reads numbers and decimal-comma text',function(){
@@ -408,6 +408,36 @@ t('crmOp_ order appends once, sets lastOrder and Customer with a stagelog line',
 t('crmOp_ order on an empty purchases tab writes the header first',function(){
  var x=sheetCtx();seedSheet(x);delete x.S.purchases;var A=x.G('crmAction_');
  ok(A({action:'move',op:'order',personId:'a',oid:'crmQ'},'hq').ok);eq(x.S.purchases.d[0],['id','pid','date','product','qty','days','gv','amount','note','src']);eq(x.S.purchases.d[1][0],'crmQ')});
+
+/* ---------- settle points by a day of the month ---------- */
+t('settleInfo: before, on and after the settle day; days left match the Scoreboard',function(){
+ eq(L.settleInfo('2026-12-10',14),{settleDay:14,settleDate:'2026-12-14',daysToSettle:4,passed:false,daysLeftMonth:21,daysInMonth:31});
+ eq(L.settleInfo('2026-12-14',14),{settleDay:14,settleDate:'2026-12-14',daysToSettle:0,passed:false,daysLeftMonth:17,daysInMonth:31});
+ eq(L.settleInfo('2026-12-18',14),{settleDay:14,settleDate:'2026-12-14',daysToSettle:0,passed:true,daysLeftMonth:13,daysInMonth:31});
+ eq(L.settleInfo('2026-12-13',14).daysToSettle,1);
+ eq(L.settleInfo('2026-12-31',14).daysLeftMonth,0);eq(L.settleInfo('2027-02-28',28),{settleDay:28,settleDate:'2027-02-28',daysToSettle:0,passed:false,daysLeftMonth:0,daysInMonth:28});
+ eq(L.settleInfo('2026-12-05',5).settleDate,'2026-12-05');
+ eq(L.settleInfo('2026-12-10',31).settleDay,14,'outside 1..28 reads as 14');eq(L.settleInfo('2026-12-10','').settleDay,14);eq(L.settleInfo('2026-12-10',0).settleDay,14)});
+t('settleLine: the Scoreboard wording, singular day, last day of the month',function(){
+ eq(L.settleLine(L.settleInfo('2026-12-10',14)),'4 days to settle by Dec 14 · 21 days left this month.');
+ eq(L.settleLine(L.settleInfo('2026-12-13',14)),'1 day to settle by Dec 14 · 18 days left this month.');
+ eq(L.settleLine(L.settleInfo('2026-12-14',14)),'Settle by today (Dec 14) · 17 days left this month.');
+ eq(L.settleLine(L.settleInfo('2026-12-18',14)),'Settle-by date Dec 14 passed · 13 days left this month.');
+ eq(L.settleLine(L.settleInfo('2026-12-30',14)),'Settle-by date Dec 14 passed · 1 day left this month.');
+ eq(L.settleLine(L.settleInfo('2026-12-31',14)),'Settle-by date Dec 14 passed · Last day of the month.');
+ eq(L.settleLine(L.settleInfo('2027-02-28',28)),'Settle by today (Feb 28) · Last day of the month.')});
+t('Today GSV label: settle by up to and on the settle day, then GSV this month; error states unchanged',function(){
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-10',14)).label,'GSV · settle by Dec 14');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-14',14)).label,'GSV · settle by Dec 14');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-18',14)).label,'GSV this month');
+ eq(L.gsvCell(null,10000,'',0,L.settleInfo('2026-12-10',14)).label,'GSV · settle by Dec 14','no GSV row yet still shows the settle day');
+ eq(L.gsvCell(null,10000,'token',0,L.settleInfo('2026-12-10',14)).label,'GSV unavailable');
+ eq(L.gsvCell(null,10000,'',1,L.settleInfo('2026-12-10',14)).label,'Reading GSV…')});
+t('settleDay: default 14, saved with the targets, read back from crmcfg',function(){
+ eq(L.CFG_DEF.settleDay,14);var M=mk({});eq(M.cfg.settleDay,14);eq(L.todayStats(M).settle.passed,true);
+ eq(mk({},'2026-12-10').cfg.settleDay,14);eq(L.todayStats(mk({},'2026-12-10')).settle.daysToSettle,4);
+ var M2=mk({crmcfg:[{key:'settleDay',value:'10'}]});eq(M2.cfg.settleDay,10);
+ ok(L.cfgRows(M2.cfg).some(function(r){return r.key==='settleDay'&&r.value==='10'}))});
 
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);

@@ -12,9 +12,9 @@ var CAD_ST=['Relationship','TRME Active'];
 var REASONS=['not interested','money','timing','other'];
 var GROUP={'Namelist':'new','Relationship':'talking','Prospect':'presented','Closing':'presented','Customer':'closed','TRME Active':'closed','Partner':'closed'};
 var HISTORY_START='2026-12-17';
-var CFG_DEF={gsvTarget:10000,closeTarget:10,builderTarget:2,chatsGoal:100,presentationsGoal:20,newNamesGoal:40,powerHour:15,vipOrders:3,vipAmount:5000000,
+var CFG_DEF={gsvTarget:10000,settleDay:14,closeTarget:10,builderTarget:2,chatsGoal:100,presentationsGoal:20,newNamesGoal:40,powerHour:15,vipOrders:3,vipAmount:5000000,
  sources:'Instagram,WhatsApp,Referral,Quiz,Event,Tennis,Church,Other',dueWindow:7,lapsedDays:60};
-var CFG_KEYS=['gsvTarget','closeTarget','builderTarget','chatsGoal','presentationsGoal','newNamesGoal','powerHour','vipOrders','vipAmount','dueWindow','lapsedDays','sources'];
+var CFG_KEYS=['gsvTarget','settleDay','closeTarget','builderTarget','chatsGoal','presentationsGoal','newNamesGoal','powerHour','vipOrders','vipAmount','dueWindow','lapsedDays','sources'];
 var MON3=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 var MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 var MONL=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -265,15 +265,28 @@ function scoreboard(M,ym){
   incomplete:ym<=HISTORY_START.slice(0,7)}}
 function todayStats(M){
  var t=M.today,ym=t.slice(0,7),s=scoreboard(M,ym);
- return {chatsToday:chatsOn(M,t),presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget,gsv:s.gsv,gsvTarget:s.gsvTarget}}
+ return {chatsToday:chatsOn(M,t),presentations:s.presentations,closes:s.closeCount,closeTarget:s.closeTarget,gsv:s.gsv,gsvTarget:s.gsvTarget,settle:settleInfo(t,M.cfg.settleDay)}}
 /* Today's GSV cell: "6,412 / 10,000" and a bar of gsv/target (max 100%). No GSV row yet this month reads 0.
-   The team volume read failed (and no copy on this device), or it is still on its first read: a dash, never a broken cell. */
-function gsvCell(gsv,target,err,reading){
+   The team volume read failed (and no copy on this device), or it is still on its first read: a dash, never a broken cell.
+   si (optional, from settleInfo): up to and on the settle day the label reads "GSV · settle by Dec 14". */
+function gsvCell(gsv,target,err,reading,si){
  var tg=+target||0,has=gsv!=null&&isFinite(+gsv);
  if(!has&&err)return {big:'–',of:'',label:'GSV unavailable',pct:0,win:false};
  if(!has&&reading)return {big:'–',of:'',label:'Reading GSV…',pct:0,win:false};
  var n=has?+gsv:0;
- return {big:fmtN(n),of:fmtN(tg),label:'GSV this month',pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
+ return {big:fmtN(n),of:fmtN(tg),label:si&&!si.passed?'GSV · settle by '+fmtD(si.settleDate):'GSV this month',pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
+/* ---------- settle points by a day of the month (GSV month still ends on the last day) ----------
+   settleDay is kept to 1..28 (a bad or missing value reads as 14). daysLeftMonth counts to the month's last day,
+   the same as the Scoreboard always has (Dec 18 -> 13). On the settle day itself daysToSettle is 0. */
+function settleInfo(today,settleDay){
+ var d=Math.round(+settleDay);if(!(d>=1&&d<=28))d=CFG_DEF.settleDay;
+ var y=+today.slice(0,4),m=+today.slice(5,7),day=+today.slice(8,10),dim=new Date(Date.UTC(y,m,0)).getUTCDate();
+ return {settleDay:d,settleDate:today.slice(0,8)+('0'+d).slice(-2),daysToSettle:Math.max(0,d-day),passed:day>d,daysLeftMonth:dim-day,daysInMonth:dim}}
+/* the Scoreboard's line after "As of … · from your team volume update." for the current month */
+function settleLine(si){
+ var sd=fmtD(si.settleDate),left=si.daysLeftMonth>0?plural(si.daysLeftMonth,'day')+' left this month.':'Last day of the month.';
+ var first=si.passed?'Settle-by date '+sd+' passed':si.daysToSettle===0?'Settle by today ('+sd+')':plural(si.daysToSettle,'day')+' to settle by '+sd;
+ return first+' · '+left}
 /* Check Apps Script: the CRM app needs crm:3 (Add phone or IG); crm:2 or no number is an older script */
 function scriptUpToDate(j){return !!j&&+j.crm>=3}
 /* Add phone or IG: the save counts only when Apps Script echoes this person with both phone and ig back */
@@ -369,4 +382,4 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
  powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
- phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved};
+ phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved};
