@@ -2,7 +2,7 @@
    Rendering and taps only; the numbers come from logic.js, the Sheet from data.js. */
 'use strict';
 var UI=Object.assign({tab:'today',track:'cust',cg:'due'},lsGet(K.ui,{}));
-UI.ym='';UI.showAll=false;UI.showOlder=false;UI.colAll={};UI.method={};
+UI.ym='';UI.showAll=false;UI.showOlder=false;UI.colAll={};UI.method={};UI.pcol='';
 var M=null,TODAY='';
 var TABN=[['today','Today','today'],['pipeline','Pipeline','pipeline'],['customers','Customers','customers'],['score','Scoreboard','score']];
 var CAT={hot:'Hot deals',overdue:'Overdue',today:'Due today',stalled:'Stalled',reorder:'Reorder due',retry:'Try again',new:'New names'};
@@ -23,14 +23,18 @@ var IC={
  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  chat:'<path d="M4 20l1.3-3.8A8 8 0 1 1 8 19z"/>',
  insta:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".7" fill="currentColor"/>',
- x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'};
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',arrow:'<path d="M5 12h13M13 7l5 5-5 5"/>'};
 function ic(n,s){s=s||22;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>'}
 var TT=0;function toast(m){var t=document.getElementById('toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(TT);TT=setTimeout(function(){t.classList.remove('on')},Math.min(9000,2600+m.length*45))}
 function hhmm(t){try{return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'})}catch(e){return ''}}
-function updated(){return D.loading?'Updating...':D.at?'Last updated '+hhmm(D.at):'Not loaded yet'}
+function updated(){return D.loading?'Updating…':D.at?'Last updated '+hhmm(D.at):'Not loaded yet'}
+function updCls(){return D.loading?'busy':D.err?'bad':D.at?'':'stale'}
+function updTag(){return '<span class="upd '+updCls()+'">'+h(updated())+'</span>'}
+var MARK='<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1E3A8A"/><rect x="7.5" y="17" width="4" height="7" rx="2" fill="#fff"/><rect x="14" y="13" width="4" height="11" rx="2" fill="#fff"/><rect x="20.5" y="12" width="4" height="12" rx="2" fill="#fff"/><circle cx="22.5" cy="7.6" r="2.6" fill="#F97316"/></svg>';
 function longDate(iso){return DAYS[(dnum(iso)+4)%7]+', '+MONL[+iso.slice(5,7)-1]+' '+(+iso.slice(8,10))}
 function stCls(st){return {'Relationship':'s-talk','Prospect':'s-pres','Closing':'s-pres','Warming Partner':'s-build','Partner':'s-build','Customer':'s-close','TRME Active':'s-close','Not Now':'s-no'}[st]||''}
 function stChip(st){return st?'<span class="chip '+stCls(st)+'">'+h(st)+'</span>':''}
+function pname(p){return '<span class="pname" translate="no">'+h(nameOf(p))+'</span>'}
 function pid(a){return a.getAttribute('data-id')||''}
 function saveUI(){lsSet(K.ui,{tab:UI.tab,track:UI.track,cg:UI.cg})}
 function person(id){return M&&M.byId[id]||null}
@@ -46,12 +50,12 @@ function refresh(quiet){
 /* ---------- shell ---------- */
 function render(){
  var nav=document.getElementById('nav'),main=document.getElementById('main');
- nav.innerHTML='<div class="brand">CRM</div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
-  '<div class="foot">'+h(updated())+'</div>';
+ nav.innerHTML='<div class="brand mark" translate="no">'+MARK+'<span>CRM</span></div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
+  '<div class="foot">'+updTag()+'</div>';
  var f={today:renderToday,pipeline:renderPipeline,customers:renderCustomers,score:renderScore}[UI.tab]||renderToday;
  main.innerHTML=f()}
 function header(title,sub,extra){
- return '<header class="hd"><div><h1>'+h(title)+'</h1><div class="sub">'+h(sub)+'</div></div><div class="hda">'+(extra||'')+
+ return '<header class="hd"><div><h1>'+h(title)+'</h1><p class="sub">'+(sub?'<span>'+h(sub)+'</span>':'')+updTag()+'</p></div><div class="hda">'+(extra||'')+
   '<button class="ib" data-act="search" aria-label="Search people">'+ic('search',20)+'</button>'+
   '<button class="ib'+(D.loading?' spin':'')+'" data-act="refresh" aria-label="Refresh from the Sheet">'+ic('refresh',20)+'</button></div></header>'+banners()}
 function banners(){
@@ -77,54 +81,68 @@ function noData(){
  return ''}
 
 /* ---------- Today ---------- */
+var CATK=['hot','overdue','today','stalled','reorder','retry','new'];
 function renderToday(){
  var s=todayStats(M),list=powerHour(M),ph=phShown(list,M.cfg,UI.showAll),cap=ph.cap,shown=ph.shown;
- var o=header('Today',longDate(TODAY)+' · '+updated());
- o+='<div class="stats"><div class="stat"><b>'+s.chatsToday+'</b><span>chats today</span></div>'+
-  '<div class="stat"><b>'+s.presentations+'</b><span>presented this month</span></div>'+
-  '<div class="stat'+(s.closes>=s.closeTarget?' on':'')+'"><b>'+s.closes+'<small> / '+s.closeTarget+'</small></b><span>closes this month</span></div></div>';
- var nd=noData();if(nd)return o+'<div class="sec"><h2>Power hour</h2></div>'+nd;
- o+='<div class="sec"><h2>Power hour</h2><span>'+(list.length?(list.length>cap&&!UI.showAll?cap+' of '+list.length:plural(list.length,'person')):'')+'</span></div>';
- if(!list.length)return o+emptyCard('Nothing due today. Nice.','Everyone has a next step in the future. Add new names to keep the pipeline full.');
- var last='';o+='<div class="list">';
- shown.forEach(function(x){if(x.cat!==last){if(last)o+='</div><div class="list">';o+='<div class="sec" style="margin-top:'+(last?'14':'2')+'px"><span>'+CAT[x.cat]+'</span></div>';last=x.cat}o+=pcard(x)});
+ var o=header('Today',longDate(TODAY));
+ var pc=s.closeTarget>0?Math.min(100,Math.round(s.closes/s.closeTarget*100)):0;
+ o+='<section class="readout" aria-label="Your numbers"><div class="figs">'+
+  '<div class="fig"><b>'+s.chatsToday+'</b><span>chats today</span></div>'+
+  '<div class="fig"><b>'+s.presentations+'</b><span>presented this month</span></div>'+
+  '<div class="fig'+(s.closes>=s.closeTarget?' win':'')+'"><b>'+s.closes+'<small> / '+s.closeTarget+'</small></b><span>closes this month</span><span class="meter" aria-hidden="true"><i style="width:'+pc+'%"></i></span></div></div>';
+ var nd=noData();
+ if(nd||!list.length){o+='</section><div class="sec"><h2>Power hour</h2></div>';
+  return o+(nd||emptyCard('Nothing due today. Nice.','Everyone has a next step in the future. Add new names to keep the pipeline full.'))}
+ var cnt={};list.forEach(function(x){cnt[x.cat]=(cnt[x.cat]||0)+1});
+ var cats=CATK.filter(function(k){return cnt[k]}).concat(Object.keys(cnt).filter(function(k){return CATK.indexOf(k)<0}));
+ o+='<div class="mixw"><div class="mixh"><h2>Power hour</h2><span>'+(list.length>cap&&!UI.showAll?cap+' of '+list.length:plural(list.length,'person'))+'</span></div>'+
+  '<div class="mix" role="img" aria-label="'+h(cats.map(function(k){return cnt[k]+' '+(CAT[k]||k).toLowerCase()}).join(', '))+'">'+cats.map(function(k){return '<i class="k-'+h(k)+'" style="flex:'+cnt[k]+'"></i>'}).join('')+'</div>'+
+  '<div class="legend">'+cats.map(function(k){return '<button class="k-'+h(k)+'" data-act="jump" data-v="'+h(k)+'">'+h(CAT[k]||k)+' <b>'+cnt[k]+'</b></button>'}).join('')+'</div></div></section>';
+ var last='';
+ shown.forEach(function(x){if(x.cat!==last){var n=shown.filter(function(y){return y.cat===x.cat}).length;
+  o+=(last?'</div>':'')+'<h3 class="cat k-'+h(x.cat)+(last?'':' first')+'" id="cat-'+h(x.cat)+'" tabindex="-1">'+h(CAT[x.cat]||x.cat)+' <em>'+(n<cnt[x.cat]?n+' of '+cnt[x.cat]:n)+'</em></h3><div class="list">';last=x.cat}o+=pcard(x)});
  o+='</div>';
  if(list.length>cap)o+='<button class="more" data-act="showall">'+(UI.showAll?'Show fewer':'Show all '+list.length)+'</button>';
  return o}
 function pcard(x){var p=x.p,id=h(p.id);
- return '<div class="pc '+x.tone+'"><button class="pc-main" data-act="person" data-id="'+id+'"><div class="pc-top"><b>'+h(nameOf(p))+'</b>'+stChip(p.stage)+'</div><div class="why '+x.tone+'">'+h(x.why)+'</div></button>'+
-  '<div class="pc-acts">'+contactBtns(p)+'<button class="ab done" data-act="done" data-id="'+id+'">'+ic('check',16)+'Done</button></div></div>'}
+ return '<article class="pc"><button class="pc-main" data-act="person" data-id="'+id+'"><span class="pc-top">'+pname(p)+stChip(p.stage)+'</span><span class="why '+x.tone+'">'+h(x.why)+'</span></button>'+
+  '<div class="pc-acts">'+contactBtns(p)+'<button class="ab done" data-act="done" data-id="'+id+'" aria-label="Done with '+h(nameOf(p))+'">'+ic('check',16)+'Done</button></div></article>'}
 
 /* ---------- Pipeline ---------- */
-function mini(p,line,tn,chip){return '<button class="mini '+(tn||'')+'" data-act="person" data-id="'+h(p.id)+'"><b><span>'+h(nameOf(p))+'</span>'+(chip?stChip(p.stage):'')+'</b><div class="why '+(tn||'')+'">'+h(line)+'</div></button>'}
+function mini(p,line,tn,chip){return '<button class="mini" data-act="person" data-id="'+h(p.id)+'"><span class="pc-top">'+pname(p)+(chip?stChip(p.stage):'')+'</span><span class="why '+(tn||'')+'">'+h(line)+'</span></button>'}
 function capList(key,arr,fn){
  var all=UI.colAll[key],sh=all?arr:arr.slice(0,COLCAP),o=sh.map(fn).join('');
  if(arr.length>COLCAP)o+='<button class="linkb" data-act="colall" data-v="'+key+'">'+(all?'Show fewer':'Show all '+arr.length)+'</button>';
  return o}
-function col(title,n,sub,body){return '<section class="col"><div class="col-h"><h3>'+h(title)+(sub?'<small>'+h(sub)+'</small>':'')+'</h3><b>'+n+'</b></div>'+(body||'<div class="empty">No one here yet.</div>')+'</section>'}
+/* a pipeline column: k = its key (and colour), body = its rows ('' shows the empty line), after = anything under the rows */
+function col(k,title,n,sub,body,after,emptyTxt){return '<section class="col p-'+k+(UI.pcol===k?' on':'')+'" aria-label="'+h(title)+'"><div class="col-h"><h2><i aria-hidden="true"></i>'+h(title)+(sub?'<small>'+h(sub)+'</small>':'')+'</h2><b>'+n+'</b></div>'+
+ (body?'<div class="stack">'+body+'</div>':'<div class="empty">'+h(emptyTxt||'No one here yet.')+'</div>')+(after||'')+'</section>'}
+function funnel(items){if(!items.some(function(x){return x[0]===UI.pcol}))UI.pcol=items[0][0];
+ return '<div class="funnel" role="group" aria-label="Column" style="--n:'+items.length+'">'+items.map(function(x){return '<button class="p-'+x[0]+'" data-act="pcol" data-v="'+x[0]+'" aria-pressed="'+(UI.pcol===x[0])+'"><b>'+x[2]+'</b><span>'+h(x[1])+'</span></button>'}).join('')+'</div>'}
 function openMini(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),false)}
 function renderPipeline(){
  var P=pipeline(M),c=P.cust,b=P.build;
- var o=header('Pipeline',monthName(P.ym)+' · '+updated());
+ var o=header('Pipeline',monthName(P.ym));
  o+='<div class="segc" role="group" aria-label="Track"><button data-act="track" data-v="cust" aria-pressed="'+(UI.track==='cust')+'">Customers <em>'+c.closed.length+'</em></button><button data-act="track" data-v="build" aria-pressed="'+(UI.track==='build')+'">Builders <em>'+b.partners.length+'</em></button></div>';
  var nd=noData();if(nd)return o+nd;
  if(UI.track==='build'){
+  o+=funnel([['wp','Warming Partner',b.warming.length],['partner','Partner this month',b.partners.length]]);
   o+='<div class="cols" style="--n:2">'+
-   col('Warming Partner',b.warming.length,'presented the business',b.warming.length?capList('wp',b.warming,function(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY))}):'')+
-   col('Partner this month',b.partners.length,'joined in '+MONL[+P.ym.slice(5,7)-1],b.partners.length?b.partners.map(function(x){return mini(x.p,'Joined '+fmtD(x.date,TODAY),'')}).join(''):'')+'</div>';
+   col('wp','Warming Partner',b.warming.length,'presented the business',b.warming.length?capList('wp',b.warming,function(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY))}):'')+
+   col('partner','Partner this month',b.partners.length,'joined in '+MONL[+P.ym.slice(5,7)-1],b.partners.length?b.partners.map(function(x){return mini(x.p,'Joined '+fmtD(x.date,TODAY),'')}).join(''):'')+'</div>';
   if(P.incomplete)o+='<p class="note">Stage history starts Dec 17, 2026, so earlier partners this month may be missing.</p>';
   return o}
- var newBody=c.newNames.length?capList('new',c.newNames,function(p){return mini(p,'Added '+fmtD(pd(p.added),TODAY)+(pd(p.lastContact)?'':' · not contacted'),tone(p,TODAY))}):'<div class="empty">No new names added this month yet.</div>';
- if(c.older.length){newBody+='<button class="linkb" data-act="older">'+(UI.showOlder?'Hide older names':'+'+c.older.length+' older names')+'</button>';
-  if(UI.showOlder)newBody+=capList('older',c.older,openMini)}
+ var newBody=c.newNames.length?capList('new',c.newNames,function(p){return mini(p,'Added '+fmtD(pd(p.added),TODAY)+(pd(p.lastContact)?'':' · not contacted'),tone(p,TODAY))}):'',newAfter='';
+ if(c.older.length){newAfter+='<button class="linkb" data-act="older">'+(UI.showOlder?'Hide older names':'+'+c.older.length+' older names')+'</button>';
+  if(UI.showOlder)newAfter+='<div class="stack">'+capList('older',c.older,openMini)+'</div>'}
+ o+=funnel([['new','New',c.newNames.length],['talk','Talking',c.talking.length],['pres','Presented',c.presented.length],['closed','Closed',c.closed.length]]);
  o+='<div class="cols" style="--n:4">'+
-  col('New',c.newNames.length,'added this month',newBody)+
-  col('Talking',c.talking.length,'Relationship',c.talking.length?capList('talk',c.talking,openMini):'')+
-  col('Presented',c.presented.length,'Prospect and Closing',c.presented.length?capList('pres',c.presented,function(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),true)}):'')+
-  col('Closed this month',c.closed.length,'',(c.closed.length?c.closed.map(function(x){return mini(x.p,(x.via==='order'?'First order ':'Closed ')+fmtD(x.date,TODAY)+(x.to?' · '+x.to:''),'ok')}).join(''):'<div class="empty">No closes yet this month.</div>')+
-   (P.incomplete?'<p class="note">Stage history starts Dec 17, 2026, so earlier closes this month may be missing.</p>':''))+'</div>';
+  col('new','New',c.newNames.length,'added this month',newBody,newAfter,'No new names added this month yet.')+
+  col('talk','Talking',c.talking.length,'Relationship',c.talking.length?capList('talk',c.talking,openMini):'')+
+  col('pres','Presented',c.presented.length,'Prospect and Closing',c.presented.length?capList('pres',c.presented,function(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),true)}):'')+
+  col('closed','Closed this month',c.closed.length,'',c.closed.map(function(x){return mini(x.p,(x.via==='order'?'First order ':'Closed ')+fmtD(x.date,TODAY)+(x.to?' · '+x.to:''),'ok')}).join(''),
+   P.incomplete?'<p class="note">Stage history starts Dec 17, 2026, so earlier closes this month may be missing.</p>':'','No closes yet this month.')+'</div>';
  return o}
-
 /* ---------- Customers ---------- */
 var CGS=[['due','Due to reorder'],['slipping','Slipping'],['lapsed','Lapsed'],['active','Active'],['vip','VIP'],['none','No order date']];
 function cgNote(g,c){return {due:'Reorder date within '+c.dueWindow+' days of today, either side.',slipping:'Reorder date passed '+(c.dueWindow+1)+' to '+c.lapsedDays+' days ago.',
@@ -132,41 +150,42 @@ function cgNote(g,c){return {due:'Reorder date within '+c.dueWindow+' days of to
  vip:c.vipOrders+' or more orders, or '+fmtRp(c.vipAmount)+' or more, in the last 365 days. Highest spend first.',none:'Customers with no order logged at all. Log their last order so reorders show up.'}[g]}
 function renderCustomers(){
  var L=customers(M),G=customerGroups(L),c=M.cfg;
- var o=header('Customers',plural(L.length,'customer')+' · '+updated(),'<button class="pillb" data-act="order">'+ic('plus',16)+'Order</button>');
+ var o=header('Customers',plural(L.length,'customer'),'<button class="pillb" data-act="order">'+ic('plus',18)+'Order</button>');
  var nd=noData();if(nd)return o+nd;
- o+='<div class="chips scroll" role="group" aria-label="Group" style="margin-top:12px">'+CGS.map(function(g){return '<button class="tc" data-act="cg" data-v="'+g[0]+'" aria-pressed="'+(UI.cg===g[0])+'">'+g[1]+' <em>'+G[g[0]].length+'</em></button>'}).join('')+'</div>';
+ o+='<div class="chips scroll" role="group" aria-label="Group" style="margin-top:14px">'+CGS.map(function(g){return '<button class="tc'+(g[0]==='vip'?' vipc':'')+'" data-act="cg" data-v="'+g[0]+'" aria-pressed="'+(UI.cg===g[0])+'">'+g[1]+' <em>'+G[g[0]].length+'</em></button>'}).join('')+'</div>';
  o+='<p class="note">'+h(cgNote(UI.cg,c))+'</p>';
  var arr=G[UI.cg]||[];
- if(!arr.length)return o+'<div style="margin-top:12px">'+emptyCard('No one here right now.',UI.cg==='due'?'No reorders due this week.':'')+'</div>';
- return o+'<div class="wide-2" style="margin-top:12px">'+capList('c-'+UI.cg,arr,crow)+'</div>'}
+ if(!arr.length)return o+'<div style="margin-top:14px">'+emptyCard('No one here right now.',UI.cg==='due'?'No reorders due this week.':'')+'</div>';
+ return o+'<div class="clist">'+capList('c-'+UI.cg,arr,crow)+'</div>'}
 function dueTxt(x){var W=M.cfg.dueWindow;if(!x.due)return ['No order date',''];
  if(x.rel>0)return ['Reorder '+fmtD(x.due,TODAY)+' (in '+plural(x.rel,'day')+')',x.rel<=W?'warn':'ok'];
  if(x.rel===0)return ['Reorder due today','warn'];
  return ['Reorder was due '+fmtD(x.due,TODAY)+' ('+plural(-x.rel,'day')+' late)',-x.rel<=W?'warn':'crit']}
 function crow(x){var p=x.p,d=dueTxt(x);
- return '<div class="crow"><button class="pc-main" data-act="person" data-id="'+h(p.id)+'"><div class="pc-top"><b>'+h(nameOf(p))+'</b>'+(x.vip?'<span class="chip vip">VIP</span>':'')+stChip(p.stage)+'</div>'+
-  '<div class="meta">'+(x.last?'Last order '+fmtD(x.last,TODAY)+' · '+plural(x.count,'order')+(x.total?' · '+fmtRp(x.total):''):'No orders logged')+'</div>'+
-  '<div class="due why '+d[1]+'">'+h(d[0])+'</div></button><button class="ab" data-act="order" data-id="'+h(p.id)+'">'+ic('plus',15)+'Log order</button></div>'}
+ return '<div class="crow"><button class="pc-main" data-act="person" data-id="'+h(p.id)+'"><span class="pc-top">'+pname(p)+(x.vip?'<span class="chip vip">VIP</span>':'')+stChip(p.stage)+'</span>'+
+  '<span class="meta">'+(x.last?'Last order '+fmtD(x.last,TODAY)+' · '+plural(x.count,'order')+(x.total?' · '+fmtRp(x.total):''):'No orders logged')+'</span>'+
+  '<span class="due why '+d[1]+'">'+h(d[0])+'</span></button><button class="ab" data-act="order" data-id="'+h(p.id)+'" aria-label="Log order for '+h(nameOf(p))+'">'+ic('plus',16)+'<span class="lbl2">Log order</span></button></div>'}
 
 /* ---------- Scoreboard ---------- */
 function metric(label,n,goal,extra){
  var pc=goal>0?Math.min(100,Math.round(n/goal*100)):0;
- return '<div class="card metric"><b>'+n+(goal>0?'<small> / '+goal+'</small>':'')+'</b><span>'+h(label)+(extra?' · '+h(extra):'')+'</span>'+(goal>0?'<div class="bar"><i class="'+(n>=goal?'ok':'')+'" style="width:'+pc+'%"></i></div>':'')+'</div>'}
+ return '<div class="goal'+(goal>0&&n>=goal?' done':'')+'"><div class="goal-h"><span>'+h(label)+(extra?' · '+h(extra):'')+'</span><b>'+n+(goal>0?'<small> / '+goal+'</small>':'')+'</b></div>'+(goal>0?'<div class="bar" role="img" aria-label="'+pc+'% of goal"><i class="'+(n>=goal?'ok':'')+'" style="width:'+pc+'%"></i></div>':'')+'</div>'}
+function step(a,ka,b,kb){return '<span class="stp"><i class="p-'+ka+'"></i>'+a+ic('arrow',14)+'<i class="p-'+kb+'"></i>'+b+'</span>'}
 function renderScore(){
  var cur=TODAY.slice(0,7);if(!UI.ym||UI.ym>cur)UI.ym=cur;
  var s=scoreboard(M,UI.ym),C=2*Math.PI*60,f=s.closeTarget>0?Math.min(1,s.closeCount/s.closeTarget):0;
- var o=header('Scoreboard',updated(),'<button class="ib" data-act="settings" aria-label="Settings">'+ic('gear',20)+'</button>');
- o+='<div class="mnav"><button class="ib" data-act="ym" data-v="-1" aria-label="Previous month">'+ic('left',18)+'</button><b>'+monthName(UI.ym)+'</b><button class="ib" data-act="ym" data-v="1" aria-label="Next month"'+(UI.ym>=cur?' disabled':'')+'>'+ic('right',18)+'</button></div>';
+ var o=header('Scoreboard','','<button class="ib" data-act="settings" aria-label="Settings">'+ic('gear',20)+'</button>');
+ o+='<div class="mnav"><button class="ib" data-act="ym" data-v="-1" aria-label="Previous month">'+ic('left',18)+'</button><b aria-live="polite">'+monthName(UI.ym)+'</b><button class="ib" data-act="ym" data-v="1" aria-label="Next month"'+(UI.ym>=cur?' disabled':'')+'>'+ic('right',18)+'</button></div>';
  var nd=noData();if(nd)return o+nd;
  var left='';if(UI.ym===cur){var y=+cur.slice(0,4),m=+cur.slice(5,7),dim=new Date(Date.UTC(y,m,0)).getUTCDate(),dl=dim-(+TODAY.slice(8,10));left=dl>0?plural(dl,'day')+' left this month.':'Last day of the month.'}
  var need=Math.max(0,s.closeTarget-s.closeCount);
- o+='<div class="sgrid"><div class="card ringcard"><div class="ring"><svg viewBox="0 0 140 140"><circle class="bgc" cx="70" cy="70" r="60" fill="none" stroke-width="12"/><circle class="fgc" cx="70" cy="70" r="60" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(2)+'"/></svg>'+
-  '<div class="lab"><b>'+s.closeCount+'</b><span>of '+s.closeTarget+' closes</span></div></div><div><h2>'+(need?need+' more to hit your target':'Target hit')+'</h2><p>'+h(left)+(left?' ':'')+'Closes are people who became a customer or partner, or placed their first order.</p></div></div>'+
-  metric('chats logged',s.chats,s.chatsGoal)+metric('presentations',s.presentations,s.presentationsGoal)+metric('new names',s.newNames,s.newNamesGoal)+metric('builders',s.builders,s.builderTarget)+
-  '<div class="card metric"><b>'+s.orders+'</b><span>orders</span></div><div class="card metric"><b>'+h(fmtRp(s.revenue))+'</b><span>revenue</span></div><div class="card metric"><b>'+Math.round(s.gv)+'</b><span>GV</span></div></div>';
- o+='<div class="sec"><h2>Stage moves</h2></div><div class="card conv"><div><span>New to Talking</span><b>'+s.conv.newTalk+'</b></div><div><span>Talking to Presented</span><b>'+s.conv.talkPres+'</b></div><div><span>Presented to Closed</span><b>'+s.conv.presClosed+'</b></div><div><span>Said no</span><b>'+s.conv.saidNo+'</b></div></div>';
- o+='<div class="sec"><h2>Closes by source</h2><span>Tap a name to set where they came from</span></div><div class="card">'+(s.bySource.length?s.bySource.map(function(g){
-  return '<div class="srcg"><h3>'+h(g.source)+' <em>'+g.list.length+'</em></h3><div class="chips">'+g.list.map(function(x){return '<button class="tc" data-act="source" data-id="'+h(x.id)+'">'+h(nameOf(x.p))+'</button>'}).join('')+'</div></div>'}).join(''):'<div class="empty" style="padding:8px">No closes in this month.</div>')+'</div>';
+ o+='<div class="sgrid"><section class="panel ringcard'+(need?'':' hit')+'"><div class="ring" role="img" aria-label="'+s.closeCount+' of '+s.closeTarget+' closes"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="bgc" cx="70" cy="70" r="60" fill="none" stroke-width="12"/><circle class="fgc" cx="70" cy="70" r="60" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(2)+'"/></svg>'+
+  '<div class="lab" aria-hidden="true"><b>'+s.closeCount+'</b><span>of '+s.closeTarget+' closes</span></div></div><div><h2>'+(need?need+' more to hit your target':'Target hit')+'</h2><p>'+h(left)+(left?' ':'')+'Closes are people who became a customer or partner, or placed their first order.</p></div></section>'+
+  '<section class="panel goals" aria-label="Goals">'+metric('chats logged',s.chats,s.chatsGoal)+metric('presentations',s.presentations,s.presentationsGoal)+metric('new names',s.newNames,s.newNamesGoal)+metric('builders',s.builders,s.builderTarget)+'</section>'+
+  '<section class="panel figrow" aria-label="Orders"><div class="fig"><b>'+s.orders+'</b><span>orders</span></div><div class="fig"><b>'+h(fmtRp(s.revenue))+'</b><span>revenue</span></div><div class="fig"><b>'+Math.round(s.gv)+'</b><span>GV</span></div></section></div>';
+ o+='<div class="split"><div><div class="sec"><h2>Stage moves</h2></div><div class="panel conv"><div>'+step('New','new','Talking','talk')+'<b>'+s.conv.newTalk+'</b></div><div>'+step('Talking','talk','Presented','pres')+'<b>'+s.conv.talkPres+'</b></div><div>'+step('Presented','pres','Closed','closed')+'<b>'+s.conv.presClosed+'</b></div><div><span class="stp"><i style="--c:var(--slate)"></i>Said no</span><b>'+s.conv.saidNo+'</b></div></div></div>';
+ o+='<div><div class="sec"><h2>Closes by source</h2><span>Tap a name to set where they came from</span></div><div class="panel">'+(s.bySource.length?s.bySource.map(function(g){
+  return '<div class="srcg"><h3>'+h(g.source)+' <em>'+g.list.length+'</em></h3><div class="chips">'+g.list.map(function(x){return '<button class="tc" data-act="source" data-id="'+h(x.id)+'" translate="no">'+h(nameOf(x.p))+'</button>'}).join('')+'</div></div>'}).join(''):'<div class="empty">No closes in this month.</div>')+'</div></div></div>';
  if(s.incomplete)o+='<p class="note">Stage history starts Dec 17, 2026, so presentations, builders, stage moves and closes before that date are missing.</p>';
  return o}
 
@@ -184,7 +203,11 @@ function drawSheet(){
  var box=SH.el.firstChild,top=box.scrollTop;
  box.innerHTML='<div class="grab" aria-hidden="true"></div><button class="ib x" data-act="close" aria-label="Close">'+ic('x',18)+'</button>'+html;box.scrollTop=top}
 function closeSheet(){if(SH&&SH.el)SH.el.remove();SH=null;document.body.style.overflow=''}
-function fld(label,body){return '<div class="fld"><div class="lbl">'+h(label)+'</div>'+body+'</div>'}
+var FLDN=0;
+/* a labelled field: the label names the group, and the first input or textarea inside gets it as its name for VoiceOver */
+function fld(label,body){var id='fl'+(++FLDN);
+ body=String(body).replace(/<(input|textarea)(?![^>]*aria-label)/,'<$1 aria-labelledby="'+id+'"').replace(/ data-k="(\w+)"/g,' name="$1" data-k="$1"');
+ return '<div class="fld" role="group" aria-labelledby="'+id+'"><div class="lbl" id="'+id+'">'+h(label)+'</div>'+body+'</div>'}
 function chipBtn(f,v,label,on,cls){return '<button class="tc '+(cls||'')+'" data-act="ds" data-f="'+f+'" data-v="'+h(v)+'" aria-pressed="'+!!on+'">'+h(label)+'</button>'}
 
 var SHEETS={};
@@ -198,7 +221,7 @@ SHEETS.done=function(st){
  o+=fld('Note (optional)','<textarea class="inp" data-k="note" rows="2" placeholder="What did they say?">'+h(st.note||'')+'</textarea>');
  if(st.result!=='Not now'){
   var dflt=defaultNext(p);
-  o+=fld('Next step','<input class="inp" data-k="next" value="'+h(st.next||'')+'" placeholder="e.g. Send the TRME video" autocomplete="off">');
+  o+=fld('Next step','<input class="inp" data-k="next" value="'+h(st.next||'')+'" placeholder="e.g. Send the TRME video…" autocomplete="off">');
   o+=fld('When','<div class="chips">'+WHEN.map(function(w){var d=addD(TODAY,w[0]);return chipBtn('nd',d,w[1],st.nd===d)}).join('')+'</div><input class="inp" type="date" data-k="nd" value="'+h(st.nd||'')+'" aria-label="Pick a date" style="margin-top:10px">'+
    '<p class="note">'+(st.nd?'Next contact '+h(longDate(st.nd))+'.':'No date picked: next contact '+h(fmtD(dflt,TODAY))+'.')+'</p>')}
  if(st.result==='Ordered')o+='<p class="note">After saving, the order form opens.</p>';
@@ -232,15 +255,15 @@ SHEETS.person=function(st){
 
 SHEETS.order=function(st){
  var p=st.id?person(st.id):null,o='<h2 id="shT">Log an order</h2>';
- if(!p){o+=fld('Who ordered','<input class="inp" data-k="q" value="'+h(st.q||'')+'" placeholder="Search name, phone or Instagram" autocomplete="off" autofocus><div id="ores" style="margin-top:6px">'+pickRes(st.q)+'</div>');return o}
+ if(!p){o+=fld('Who ordered','<input class="inp" data-k="q" value="'+h(st.q||'')+'" placeholder="Search name, phone or Instagram…" autocomplete="off" autofocus><div id="ores" style="margin-top:6px">'+pickRes(st.q)+'</div>');return o}
  var closed=['Customer','TRME Active','Partner','Warming Partner'].indexOf(p.stage)>-1;
  if(st.mark==null)st.mark=!closed;
  o+=fld('Who ordered','<div class="picked"><span>'+h(nameOf(p))+' '+stChip(p.stage)+'</span>'+(st.global?'<button class="linkb" data-act="ochange">Change</button>':'')+'</div>');
- o+='<div class="row2">'+fld('Date','<input class="inp" type="date" data-k="date" value="'+h(st.date)+'">')+fld('Quantity','<input class="inp" data-k="qty" inputmode="numeric" value="'+h(st.qty)+'">')+'</div>';
+ o+='<div class="row2">'+fld('Date','<input class="inp" type="date" data-k="date" value="'+h(st.date)+'">')+fld('Quantity','<input class="inp" data-k="qty" inputmode="numeric" autocomplete="off" value="'+h(st.qty)+'">')+'</div>';
  var prods=pastProducts();
  o+=fld('Product','<input class="inp" data-k="product" list="prodlist" value="'+h(st.product||'')+'" placeholder="e.g. ageLOC TRME kit" autocomplete="off"><datalist id="prodlist">'+prods.map(function(x){return '<option value="'+h(x)+'">'}).join('')+'</datalist>'+
   (prods.length?'<div class="chips" style="margin-top:8px">'+prods.slice(0,5).map(function(x){return chipBtn('product',x,x,st.product===x)}).join('')+'</div>':''));
- o+=fld('Amount (optional)','<input class="inp" data-k="amount" inputmode="numeric" value="'+h(st.amount||'')+'" placeholder="Rp 0"><p class="note" id="amtv">'+(num(st.amount)?h(fmtRp(num(st.amount))):'Leave empty if you do not know.')+'</p>');
+ o+=fld('Amount (optional)','<input class="inp" data-k="amount" inputmode="numeric" autocomplete="off" value="'+h(st.amount||'')+'" placeholder="Rp 0"><p class="note" id="amtv">'+(num(st.amount)?h(fmtRp(num(st.amount))):'Leave empty if you do not know.')+'</p>');
  o+=fld('Note (optional)','<textarea class="inp" data-k="note" rows="2">'+h(st.note||'')+'</textarea>');
  if(!closed)o+='<div class="fld"><button class="tog" data-act="otog" aria-pressed="'+!!st.mark+'"><span>Also mark as Customer</span><i></i></button></div>';
  return o+'<button class="btn" data-act="oSave">Save order</button>'};
@@ -248,7 +271,7 @@ function pickRes(q){var L=search(M?M.people:[],q,20);if(!String(q||'').trim())re
  return L.map(function(p){return '<button class="res" data-act="opick" data-id="'+h(p.id)+'"><b>'+h(nameOf(p))+'</b><small>'+h([p.stage,p.phone,igN(p.ig)?'@'+igN(p.ig):''].filter(Boolean).join(' · '))+'</small></button>'}).join('')}
 function pastProducts(){var c={};Object.keys(M.orders).forEach(function(k){M.orders[k].forEach(function(o){var s=o.product.trim();if(s)c[s]=(c[s]||0)+1})});return Object.keys(c).sort(function(a,b){return c[b]-c[a]||a.localeCompare(b)}).slice(0,30)}
 
-SHEETS.search=function(st){return '<h2 id="shT">Find a person</h2>'+fld('Name, nickname, phone or Instagram','<input class="inp" data-k="q" value="'+h(st.q||'')+'" placeholder="Start typing" autocomplete="off" autofocus>')+'<div id="sres" style="margin-top:8px">'+searchRes(st.q)+'</div>'};
+SHEETS.search=function(st){return '<h2 id="shT">Find a person</h2>'+fld('Name, nickname, phone or Instagram','<input class="inp" data-k="q" value="'+h(st.q||'')+'" placeholder="Start typing…" autocomplete="off" autofocus>')+'<div id="sres" style="margin-top:8px">'+searchRes(st.q)+'</div>'};
 function searchRes(q){if(!String(q||'').trim())return '';var L=search(M?M.people:[],q,40);if(!L.length)return '<p class="note">No one matches.</p>';
  return L.map(function(p){return '<button class="res" data-act="person" data-id="'+h(p.id)+'"><b>'+h(nameOf(p))+'</b><small>'+h([p.stage,p.phone,igN(p.ig)?'@'+igN(p.ig):''].filter(Boolean).join(' · '))+'</small></button>'}).join('')}
 
@@ -260,17 +283,17 @@ var CFGF=[['closeTarget','Closes target'],['builderTarget','Builders target'],['
  ['vipOrders','VIP: orders in a year'],['vipAmount','VIP: spend in a year (Rp)'],['dueWindow','Reorder window (days)'],['lapsedDays','Lapsed after (days)']];
 SHEETS.settings=function(st){
  var o='<h2 id="shT">Settings</h2>';
- o+='<h3 style="margin-top:16px">Targets and goals</h3><div class="row2">'+CFGF.map(function(f){return fld(f[1],'<input class="inp" data-k="c_'+f[0]+'" inputmode="numeric" value="'+h(st['c_'+f[0]])+'">')}).join('')+'</div>';
+ o+='<h3 style="margin-top:16px">Targets and goals</h3><div class="row2">'+CFGF.map(function(f){return fld(f[1],'<input class="inp" data-k="c_'+f[0]+'" inputmode="numeric" autocomplete="off" value="'+h(st['c_'+f[0]])+'">')}).join('')+'</div>';
  o+=fld('Sources (comma between them)','<textarea class="inp" data-k="sources" rows="2">'+h(st.sources)+'</textarea>');
- o+='<button class="btn" data-act="cfgSave"'+(st.busy==='cfg'?' disabled':'')+'>'+(st.busy==='cfg'?'Saving...':'Save targets')+'</button>'+(st.cfgMsg?'<p class="msg '+st.cfgOk+'">'+h(st.cfgMsg)+'</p>':'');
+ o+='<button class="btn" data-act="cfgSave"'+(st.busy==='cfg'?' disabled':'')+'>'+(st.busy==='cfg'?'Saving…':'Save targets')+'</button>'+(st.cfgMsg?'<p class="msg '+st.cfgOk+'">'+h(st.cfgMsg)+'</p>':'');
  o+='<div class="divider"></div><h3 style="margin-top:14px">Connection</h3><p class="note" style="margin-left:0">The same Apps Script link and secret code as HQ and Library.</p>';
  o+=fld('Apps Script link (ends in /exec)','<input class="inp" type="url" data-k="url" value="'+h(st.url)+'" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" autocapitalize="off" spellcheck="false">');
  o+=fld('Secret code','<input class="inp" type="password" data-k="token" value="'+h(st.token)+'" autocomplete="off" autocapitalize="off" spellcheck="false">');
- o+='<div class="btns"><button class="btn alt" data-act="ctest"'+(st.busy==='test'?' disabled':'')+'>'+(st.busy==='test'?'Testing...':'Test')+'</button><button class="btn" data-act="csave">Save connection</button></div>'+(st.conMsg?'<p class="msg '+st.conOk+'">'+h(st.conMsg)+'</p>':'');
+ o+='<div class="btns"><button class="btn alt" data-act="ctest"'+(st.busy==='test'?' disabled':'')+'>'+(st.busy==='test'?'Testing…':'Test')+'</button><button class="btn" data-act="csave">Save connection</button></div>'+(st.conMsg?'<p class="msg '+st.conOk+'">'+h(st.conMsg)+'</p>':'');
  o+='<div class="divider"></div><h3 style="margin-top:14px">Setup</h3><ol class="setup"><li>In your Apps Script project, paste the file crm-apps-script.txt over the whole crm file and save.</li><li>Deploy > Manage deployments > Edit > Version: New version > Deploy.</li><li>Press Check Apps Script below. It should say Up to date.</li></ol>';
- o+='<button class="btn alt" data-act="ping"'+(st.busy==='ping'?' disabled':'')+'>'+(st.busy==='ping'?'Checking...':'Check Apps Script')+'</button>'+(st.pingMsg?'<p class="msg '+st.pingOk+'">'+h(st.pingMsg)+'</p>':'');
+ o+='<button class="btn alt" data-act="ping"'+(st.busy==='ping'?' disabled':'')+'>'+(st.busy==='ping'?'Checking…':'Check Apps Script')+'</button>'+(st.pingMsg?'<p class="msg '+st.pingOk+'">'+h(st.pingMsg)+'</p>':'');
  if(Q.length)o+='<div class="divider"></div><h3 style="margin-top:14px">Waiting changes</h3><p class="note" style="margin-left:0">'+plural(Q.length,'change')+' on this device not in the Sheet yet'+(Q.some(function(x){return x.block})?': '+h(Q.filter(function(x){return x.block})[0].block):'.')+'</p><div class="btns"><button class="btn alt" data-act="qretry">Try again</button><button class="btn danger" data-act="qdiscard">Discard them</button></div>';
- return o+'<p class="note" style="margin-top:22px;text-align:center">CRM v1</p>'};
+ return o+'<p class="ver" translate="no">CRM v3</p>'};
 function syncSt(){if(!SH)return;var p=person(SH.st.id);if(p){SH.st.next=String(p.nextAction||'');SH.st.nd=pd(p.nextDate)}}
 function settingsState(){var c=M.cfg,st={url:CFG.url,token:CFG.token,sources:c.sourceList.join(', ')};CFGF.forEach(function(f){st['c_'+f[0]]=String(c[f[0]])});return st}
 
@@ -289,6 +312,10 @@ var ACT={
  older:function(){UI.showOlder=!UI.showOlder;render()},
  colall:function(a){var k=a.getAttribute('data-v');UI.colAll[k]=!UI.colAll[k];render()},
  track:function(a){UI.track=a.getAttribute('data-v');saveUI();render()},
+ pcol:function(a){UI.pcol=a.getAttribute('data-v');render()},
+ jump:function(a){var k=a.getAttribute('data-v'),el=document.getElementById('cat-'+k);
+  if(!el&&!UI.showAll){UI.showAll=true;render();el=document.getElementById('cat-'+k)}
+  if(el){var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;el.scrollIntoView({behavior:still?'auto':'smooth',block:'start'});try{el.focus({preventScroll:true})}catch(e){}}},
  cg:function(a){UI.cg=a.getAttribute('data-v');saveUI();render()},
  ym:function(a){var cur=TODAY.slice(0,7),n=monthShift(UI.ym||cur,+a.getAttribute('data-v'));if(n>cur)return;UI.ym=n;render()},
  source:function(a){openSheet('source',{id:pid(a)})},
@@ -345,7 +372,7 @@ var ACT={
   if(!/^https?:\/\//.test(u)||!t){st.conMsg='Fill in both: the Apps Script link and the secret code.';st.conOk='bad';drawSheet();return}
   var changed=u!==CFG.url||t!==CFG.token;cfgSave(u,t);
   if(changed){D.err='';D.base=null;D.at=0;lsSet(K.cache,null)}
-  st.conMsg='Saved. Reading your Sheet...';st.conOk='ok';drawSheet();
+  st.conMsg='Saved. Reading your Sheet…';st.conOk='ok';drawSheet();
   refresh(true).then(function(){if(SH&&SH.st===st){st.conMsg=D.err?D.err:'Saved and read '+M.people.length+' people.';st.conOk=D.err?'bad':'ok';drawSheet()}})},
  ping:function(){
   var st=SH.st;if(!connected()){st.pingMsg=why(new Error('nosync'));st.pingOk='bad';drawSheet();return}

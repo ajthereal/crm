@@ -35,7 +35,7 @@ If the app asks for a connection, paste the Apps Script `/exec` link and the sec
 
 ## Files
 
-- `index.html`: the shell. `css/app.css`: HQ's tokens, dark and light.
+- `index.html`: the shell. `css/app.css`: the "Cloudlight readout" look, light with a designed dark mode (rules and tokens in `design/MASTER.md`).
 - `js/logic.js`: all the rules and numbers (no page code; also runs in node).
 - `js/data.js`: reading the Sheet, the change queue, plain error messages.
 - `js/app.js`: the screens and sheets.
