@@ -78,3 +78,15 @@ Motion: 160-240 ms, ease-out (`cubic-bezier(.2,.8,.2,1)`); sheets rise, toasts s
 8. Numbers: tabular figures; money always through `fmtRp` (Intl, id-ID, IDR).
 9. Contact again later: the three month buttons save in one tap and show the real date; the reason is optional (stored `other` reads "Not a fit / other").
 10. Sentence case for headings and buttons (AJ's apps' voice), "…" for loading text.
+
+## Day view ("Distance"), `css/day.css`
+
+A separate look, scoped under `.day`; the rules above do not apply to it.
+
+- **Distance is time.** Who is needed now is large and in front; later people are smaller and paler towards a horizon.
+- **Blue only means distance.** Orange #F97316 is only the month's sun.
+- Flat bands, large type (Hanken Grotesk 400-700), 24px sides, main button 62px with 31px radius, 44px targets. No gradients, shadows, cards, uppercase labels or chips.
+- Light: sky #C9DBEC, bands #D5E3F0 #E0EAF4 #EBF2F8, near #F8FBFD, ink #1B3A66. Dark: sky #22385A, bands #1D3150 #182944 #132238, near #0E1A2C, ink #E8F0FA.
+- Motion: 350ms, names grow and move one step closer; none with reduced motion.
+- iPad: the same landscape at full width, the near area in two columns, max 1100px.
+- Never say "overdue" here.

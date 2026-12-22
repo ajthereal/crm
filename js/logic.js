@@ -325,7 +325,7 @@ var TAP_RESULT='Messaged',WAIT_CHOICE='Messaged, waiting for reply',WAIT_RESULT=
 /* tapping WhatsApp or Instagram counts as a chat, once per person per day: the op to send, or null when already counted */
 function tapOp(M,pid,method,today){
  pid=String(pid||'');if(!pid||!M.byId[pid]||touchedOn(M,pid,today))return null;
- return {action:'move',op:'set',from:'__op__',personId:pid,set:{lastContact:today},touch:{type:'chat',result:TAP_RESULT,note:'',method:method==='instagram'?'instagram':'whatsapp'}}}
+ return {action:'move',op:'set',from:'__op__',personId:pid,set:{lastContact:today},touch:{type:'chat',result:TAP_RESULT,note:'',method:method===''?'':method==='instagram'?'instagram':'whatsapp'}}}
 /* the fields the Done sheet saves. o: {result, next, nd (yyyy-mm-dd)}. Waiting keeps their next step and hides them for 2 days;
    any other result clears Waiting. 'Not now' only stamps the contact (the move to Not now sets the rest). */
 function doneSet(p,o,today){
@@ -337,10 +337,14 @@ function doneSet(p,o,today){
 
 /* ---------- contact again later ---------- */
 /* put someone back in the pool for 1, 2 or 3 months: the ops to send, in order. 'no' (the live Apps Script) always means 3 months
-   and is refused for someone already in Not Now, so other months add an op set, and Not Now people get only the op set. */
+   and is refused for someone already in Not Now, so other months add an op set, and Not Now people get only the op set.
+   Someone who bought or builds with him keeps that stage: they only get the later date. */
+var KEEP_STAGE=['Customer','TRME Active','Warming Partner','Partner'];
+function keepsStage(p){return KEEP_STAGE.indexOf(String(p.stage))>-1}
 function restOps(p,months,reason,today){
  var pid=String(p.id),nd=addM(today,months);
  function set(s){return {action:'move',op:'set',from:'__op__',personId:pid,set:s}}
+ if(keepsStage(p))return [set({nextDate:nd,waiting:''})];
  if(String(p.stage)==='Not Now')return [set({nextDate:nd,nextAction:'Try again',noReason:reason||(REASONS.indexOf(String(p.noReason||'').trim().toLowerCase())>-1?String(p.noReason).trim().toLowerCase():'other'),waiting:''})];
  var out=[{action:'no',personId:pid,from:String(p.stage||''),reason:reason||'other'}];
  if(months!==3)out.push(set({nextDate:nd}));
@@ -424,10 +428,245 @@ function applyOp(tabs,b,today){
   P[ix]=row;return {ok:true,person:row}}
  return {error:'bad-request',message:'Unknown CRM op.'}}
 
+/* ==================== the day view ("Distance"): who is picked today, who stands further back ==================== */
+var DAY_STEPS=[5,10,15,20,25],DAY_DEF=10,MEET_PLACES=3,PROMISE_DAYS=14;
+function reachable(p){return !!(waUrl(p)||igUrl(p))}
+/* the power hour list without "messaged today", only people who can be written to */
+function dayCandidates(M){return powerHour(M).filter(function(x){return x.cat!=='msg'&&reachable(x.p)})}
+function dayGroup(x,today){
+ var p=x.p,nd=pd(p.nextDate),age=lastContactAge(p,dnum(today));
+ if(String(p.hot)==='1'||(nd&&nd<=today&&age!=null&&age<=PROMISE_DAYS))return 'promised';
+ return x.cat==='new'?'new':x.cat==='retry'?'again':'other'}
+var DAY_ORDER=['promised','new','other','again'];
+function dayPools(cands,skip,today){
+ var P={promised:[],'new':[],other:[],again:[]};
+ cands.forEach(function(x){if(!skip[x.id])P[dayGroup(x,today)].push(x.id)});
+ return P}
+/* R places shared out: new names 30% (rounded up), promised at most 40%, other 20%, try again what is left.
+   Places a group cannot fill go to the others in that order. Takes the ids out of the pools and interleaves the groups. */
+function pickMix(pools,R){
+ R=Math.max(0,R);
+ var q={'new':Math.ceil(R*3/10),promised:Math.floor(R*4/10),other:Math.round(R*2/10)};
+ q.again=Math.max(0,R-q['new']-q.promised-q.other);
+ var got={},left=R;
+ DAY_ORDER.forEach(function(g){got[g]=pools[g].splice(0,Math.min(q[g],left));left-=got[g].length});
+ DAY_ORDER.forEach(function(g){var more=pools[g].splice(0,left);got[g]=got[g].concat(more);left-=more.length});
+ var out=[];
+ DAY_ORDER.forEach(function(g,k){got[g].forEach(function(id,i){out.push({id:id,g:g,at:(i+.5)/got[g].length,k:k})})});
+ return out.sort(function(a,b){return a.at-b.at||a.k-b.k}).map(function(x){return {id:x.id,g:x.g}})}
+/* a pick remembers the next date it had, so "moved to a later date today" can be told apart from a date set before */
+function dayPick(M,x){var p=M.byId[x.id];x.nd0=p?pd(p.nextDate):'';return x}
+function meetPick(M,m){return dayPick(M,{id:String(m.pid),g:'meet',time:m.time||'',loc:m.loc||''})}
+function byTime(a,b){var x=a.time||'99',y=b.time||'99';return x<y?-1:x>y?1:0}
+/* today's picks from nothing. cfg: {n, meetings:[{pid,time,loc}]} */
+function planToday(M,cfg){
+ var n=+cfg.n||DAY_DEF,seen={},meets=[];
+ (cfg.meetings||[]).forEach(function(m){var id=String(m.pid);if(!seen[id]&&M.byId[id]){seen[id]=1;meets.push(meetPick(M,m))}});
+ meets.sort(byTime);
+ return meets.concat(pickMix(dayPools(dayCandidates(M),seen,M.today),n-MEET_PLACES*meets.length).map(function(x){return dayPick(M,x)}))}
+/* done = a contact logged today, or he moved them on today (a later next date, a stage move) */
+function pickDone(M,x){
+ if(touchedOn(M,x.id,M.today))return true;
+ var p=M.byId[x.id];if(!p)return false;
+ var nd=pd(p.nextDate);
+ if(nd>M.today&&nd!==x.nd0)return true;
+ if(pd(p.lastContact)===M.today)return true;
+ return M.log.some(function(l){return l.pid===x.id&&l.date===M.today})}
+function candSet(M){var o={};dayCandidates(M).forEach(function(x){o[x.id]=1});return o}
+function pickStatus(M,x,cands){
+ if(pickDone(M,x))return 'done';
+ if(!M.byId[x.id])return 'gone';
+ return x.g==='meet'||x.g==='fwd'||cands[x.id]?'open':'gone'}
+/* The day's picks are fixed: state = {date, n, more, picks, back}. Returns the state brought up to date without reshuffling:
+   meetings from the calendar go in front, N adds to or takes from the not yet done end, and someone contacted who was not
+   picked counts as done while the last open pick steps back to tomorrow. cfg.meetings null = calendar not read yet. */
+function syncDay(M,state,cfg){
+ var n=+cfg.n||DAY_DEF,T=M.today;
+ if(state&&state.date!==T)state=null;
+ if(!M.people.length)return state;
+ if(state&&state.picks.length&&!state.picks.some(function(x){return M.byId[x.id]||touchedOn(M,x.id,T)}))state=null;
+ var s=state?JSON.parse(JSON.stringify(state)):{date:T,n:n,more:0,picks:planToday(M,{n:n,meetings:cfg.meetings||[]}),back:[]};
+ s.back=s.back||[];s.more=s.more||0;
+ var cands=candSet(M),has={};
+ s.picks.forEach(function(x){has[x.id]=x});
+ if(cfg.meetings){
+  var want={};
+  cfg.meetings.forEach(function(m){var id=String(m.pid);if(!M.byId[id]||want[id])return;want[id]=1;
+   var x=has[id];if(!x){x=meetPick(M,m);has[id]=x;s.picks.push(x)}else{x.g='meet';x.time=m.time||'';x.loc=m.loc||''}});
+  s.picks.forEach(function(x){if(x.g==='meet'&&!want[x.id]&&!pickDone(M,x)){x.g='other';delete x.time;delete x.loc}});
+  s.picks=s.picks.filter(function(x){return x.g==='meet'}).sort(byTime).concat(s.picks.filter(function(x){return x.g!=='meet'}))}
+ function places(){return s.picks.reduce(function(a,x){return a+(x.g==='meet'?MEET_PLACES:1)},0)}
+ function dropLast(){
+  for(var i=s.picks.length-1;i>-1;i--){var x=s.picks[i];
+   if(x.g!=='meet'&&pickStatus(M,x,cands)==='open'){s.picks.splice(i,1);delete has[x.id];return x.id}}
+  return ''}
+ if(n!==s.n){
+  var d=n-s.n;s.n=n;
+  if(d>0)pickMix(dayPools(dayCandidates(M),has,T),d).forEach(function(x){has[x.id]=x;s.picks.push(dayPick(M,x));s.back=s.back.filter(function(id){return id!==x.id})});
+  else for(var k=0;k<-d;k++)if(!dropLast())break}
+ M.touch.forEach(function(t){if(t.date===T&&t.pid&&!has[t.pid]&&M.byId[t.pid]){var x={id:t.pid,g:'extra',nd0:''};has[t.pid]=x;s.picks.push(x);s.back=s.back.filter(function(id){return id!==t.pid})}});
+ while(places()>s.n+s.more){var id=dropLast();if(!id)break;s.back.push(id)}
+ return s}
+/* what the screen shows from the state: people who left without being contacted are not there */
+function dayView(M,s){
+ var list=[],cands=candSet(M);
+ (s?s.picks:[]).forEach(function(x){var st=pickStatus(M,x,cands);if(st==='gone')return;
+  list.push({id:x.id,p:M.byId[x.id]||null,g:x.g,time:x.time||'',loc:x.loc||'',status:st})});
+ var done=list.filter(function(x){return x.status==='done'});
+ return {list:list,open:list.filter(function(x){return x.status==='open'&&x.p}),done:done.length,meetingsDone:done.filter(function(x){return x.g==='meet'}).length,total:list.length}}
+/* a projection only, never written: everyone else who can be written to, N a day from tomorrow; people with a later date sit on it.
+   days: [{date, ids}] in date order */
+function planAhead(M,s,n){
+ n=+n||DAY_DEF;var T=M.today,shown={},dated={};
+ dayView(M,s).list.forEach(function(x){shown[x.id]=1});
+ M.people.forEach(function(p){var id=String(p.id),nd=pd(p.nextDate);if(!shown[id]&&nd>T&&reachable(p)){(dated[nd]=dated[nd]||[]).push(id);shown[id]=1}});
+ var cands=dayCandidates(M),inC={},first=[];
+ cands.forEach(function(x){inC[x.id]=1});
+ ((s&&s.back)||[]).forEach(function(id){if(inC[id]&&!shown[id]){first.push(id);shown[id]=1}});
+ var pools=dayPools(cands,shown,T),days={},day=addD(T,1);
+ function any(){return first.length||DAY_ORDER.some(function(g){return pools[g].length})}
+ while(any()){
+  var fix=dated[day]||[],room=Math.max(0,n-fix.length),front=first.splice(0,room);
+  var mix=pickMix(pools,room-front.length).map(function(x){return x.id});
+  days[day]=front.concat(fix,mix);delete dated[day];day=addD(day,1)}
+ Object.keys(dated).forEach(function(d){days[d]=dated[d]});
+ return Object.keys(days).sort().filter(function(d){return days[d].length}).map(function(d){return {date:d,ids:days[d]}})}
+/* "Bring 5 more forward": the next k of the projection join today */
+function bringForward(M,s,k){
+ var out=JSON.parse(JSON.stringify(s)),ids=[];
+ planAhead(M,s,s.n).some(function(d){ids=ids.concat(d.ids);return ids.length>=k});
+ ids.slice(0,k).forEach(function(id){out.picks=out.picks.filter(function(x){return x.id!==id});out.picks.push(dayPick(M,{id:id,g:'fwd'}));out.more=(out.more||0)+1;out.back=(out.back||[]).filter(function(b){return b!==id})});
+ return out}
+
+/* ---------- distance bands, far to near. Everyone live who is not in today's picks is in exactly one ---------- */
+function weekEnd(today){return addD(today,6-((dnum(today)+3)%7))}
+function dayBands(M,s,n){
+ var T=M.today,thisEnd=weekEnd(T),nextEnd=addD(thisEnd,7),used={},months={},near={thisweek:[],nextweek:[]},nodate=[],none=[];
+ dayView(M,s).list.forEach(function(x){used[x.id]=1});
+ planAhead(M,s,n).forEach(function(d){d.ids.forEach(function(id){
+  used[id]=1;var it={id:id,date:d.date};
+  if(d.date<=thisEnd)near.thisweek.push(it);else if(d.date<=nextEnd)near.nextweek.push(it);
+  else (months[d.date.slice(0,7)]=months[d.date.slice(0,7)]||[]).push(it)})});
+ M.people.forEach(function(p){var id=String(p.id);if(used[id])return;(reachable(p)?nodate:none).push({id:id,date:''})});
+ var out=[{key:'none',label:'No number or Instagram yet',items:none},{key:'nodate',label:'No date',items:nodate}];
+ Object.keys(months).sort().reverse().forEach(function(ym){
+  var far=(+ym.slice(0,4)-+T.slice(0,4))*12+(+ym.slice(5,7)-+T.slice(5,7))>=12;
+  out.push({key:ym,label:MONL[+ym.slice(5,7)-1]+(far?' '+ym.slice(0,4):''),items:months[ym]})});
+ out.push({key:'nextweek',label:'Next week',items:near.nextweek},{key:'thisweek',label:'This week',items:near.thisweek});
+ return out.filter(function(b){return b.items.length})}
+
+/* ---------- words ---------- */
+var HONOR=/^(koko|ko|cici|cik|ci|kakak|kak|ibu|bu|bapak|pak|dr|drg|mas|mbak|om|tante)\.?$/i;
+function noHonor(words){var w=words.slice();while(w.length>1&&HONOR.test(w[0]))w.shift();return w}
+/* the large name: the nickname, else the first name, without Ko, Ci, Kak, Bu, Pak, dr. when something remains */
+function bigName(p){
+ var nick=String(p.nick||'').trim(),name=nick||String(p.name||'').replace(/\([^)]*\)/g,' ').trim()||String(p.name||'').trim();
+ if(!name)return 'No name';
+ var w=noHonor(name.split(/\s+/));
+ /* a lone initial is not a name: "M. Contoh" stays whole */
+ return nick?w.join(' '):w.length>1&&w[0].replace(/\./g,'').length<2?w[0]+' '+w[1]:w[0]}
+function longDay(iso,today){if(!iso)return '';return (+iso.slice(8,10))+' '+MONL[+iso.slice(5,7)-1]+(today&&iso.slice(0,4)!==today.slice(0,4)&&dnum(iso)-dnum(today)>300?' '+iso.slice(0,4):'')}
+function cleanText(v,today){
+ return String(v==null?'':v).replace(/(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2} \d{4}) \d\d:\d\d:\d\d GMT[+-]\d{4}(?: \([^)]*\))?/g,
+  function(a,d){return fmtD(pd(d),today)}).replace(/[ \t]+/g,' ').trim()}
+/* import bookkeeping inside notes, never worth showing */
+var BOOKKEEPING=/^(listed\b|chat:|from miro\b|name from\b|imported\b|added\b|[\d\/ .-]+$)/i;
+function meaningful(v,p,today){
+ var t=cleanText(v,today),nm=String(p.name||'').trim();
+ if(nm&&t.toLowerCase().indexOf(nm.toLowerCase())===0){var rest=t.slice(nm.length);if(/^\s*(—|–|-|:)\s/.test(rest))t=rest.replace(/^\s*(—|–|-|:)\s+/,'')}
+ t=t.split(' · ').filter(function(x){return !BOOKKEEPING.test(x.trim())}).join(' · ').trim();
+ return t.length<3||t.toLowerCase()===nm.toLowerCase()?'':t}
+/* one story from real data only: the last contact note, else the next step, else the last part of the notes */
+function storyOf(M,p){
+ var T=M.today,pid=String(p.id),lines=M.touch.filter(function(t){return t.pid===pid}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.i-a.i}),text='';
+ lines.some(function(t){text=meaningful(t.note,p,T);return !!text});
+ if(!text)text=meaningful(p.nextAction,p,T);
+ if(!text)String(p.notes||'').split(/\s*\|\s*|\n+/).reverse().some(function(part){text=meaningful(part,p,T);return !!text});
+ if(!text){
+  var src=String(p.source||'').trim(),tags=String(p.tags||'').split(/\s*[;,]\s*/).filter(Boolean).join(', ');
+  text='Nothing noted yet.'+(src?' Source: '+src+'.':'')+(tags?' Tags: '+tags+'.':'')}
+ var last=pd(p.lastContact);lines.forEach(function(t){if(t.date>last)last=t.date});
+ var age=last?dnum(T)-dnum(last):-1;
+ return {text:text,talked:age<0?'You have not written to them yet':'Last talked '+ago(age)}}
+/* one short reason for a list row. Plain words: nobody is called overdue here */
+function dayWhy(M,p,cat,date){
+ var T=M.today,st=String(p.stage||''),na=meaningful(p.nextAction,p,T),nd=pd(p.nextDate);
+ if(!reachable(p))return 'No number or Instagram yet';
+ if(nd>T)return st==='Not Now'?'Comes back '+longDay(nd,T):(na&&na!=='Try again'?na+' · ':'You set ')+longDay(nd,T);
+ if(cat==='new')return 'New name, not written yet';
+ if(cat==='retry')return 'Time to try again';
+ if(cat==='reorder'){var r=reorderOf(M.orders[String(p.id)],p.lastOrder);return r?'Reorder around '+longDay(r.due,T):'Reorder'}
+ if(na&&na!=='Try again')return na;
+ if(cat==='stalled'){var a=lastContactAge(p,dnum(T));return a!=null&&a>=0?'Quiet for '+plural(a,'day'):'Not written yet'}
+ if(cat==='hot')return 'Close to a yes';
+ if(cat)return 'A follow-up you planned';
+ return st==='Not Now'?'Said not now':st||'Nothing planned'}
+function closeToYes(M){return M.people.filter(function(p){return String(p.stage)==='Closing'||String(p.hot)==='1'})}
+/* the Month screen's sentence */
+function monthSentence(today,gsv,target){
+ var si=settleInfo(today,14),left=si.daysLeftMonth,m=MONL[+today.slice(5,7)-1],tg=+target||0;
+ var days=left>0?m+' has '+plural(left,'day')+' left.':'Today is the last day of '+m+'.';
+ if(gsv==null)return 'No GSV yet for this month. '+days;
+ if(tg<=0)return days;
+ var need=Math.ceil(tg-gsv);
+ if(need<=0)return 'You reached '+fmtN(tg)+' GSV. '+days;
+ return days+' Reaching '+fmtN(tg)+' GSV takes '+(left>1?fmtN(Math.ceil(need/left))+' a day from here.':fmtN(need)+' more.')}
+
+/* ---------- calendar: which of today's events is a meeting with someone on the list ---------- */
+var FAMILY=['cynthia','jayden','jasmine'];
+var MEET_WORDS=' with sama ketemu meet meeting coffee ngopi lunch dinner call zoom x ';
+var NOT_NAMES=(' the and with for new one day week meet meeting coffee ngopi lunch dinner breakfast call zoom team class kelas gym tennis church gereja doa pray prayer sama ketemu dan untuk dari'+
+ ' morning night pagi siang sore malam acara event training home rumah office kantor mall cafe sport kids anak mama papa bang toko club group live online review plan school sekolah piano music les dokter'+
+ ' doctor bank car service pick drop antar jemput birthday ultah party may april june august ivan jonathan weekly daily monthly bible study practice latihan sunday monday friday ').split(' ').filter(Boolean);
+function normName(v){var s=String(v==null?'':v).toLowerCase();if(s.normalize)s=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');return s.replace(/[^a-z0-9]+/g,' ').trim()}
+function usableFirst(w){return w.length>=3&&NOT_NAMES.indexOf(w)<0&&FAMILY.indexOf(w)<0&&!HONOR.test(w)}
+/* answers: {who:{'date|title|word': person id or 'none'}, never:{title:1}}.
+   Returns {meetings:[{pid,time,loc,title}], ask:[{key,title,date,word,ids}]} for today's timed events. */
+function matchEvents(events,M,answers){
+ var T=M.today,who=(answers&&answers.who)||{},never=(answers&&answers.never)||{},full={},first={},out={meetings:[],ask:[]},got={};
+ M.people.forEach(function(p){
+  var id=String(p.id),raw=[p.name,p.nick].map(function(v){return normName(String(v||'').replace(/\([^)]*\)/g,' '))}),bare=raw.map(function(k){return noHonor(k.split(' ')).join(' ')});
+  /* "Ko Tobit" is exactly "ko tobit", but plain "tobit" is only their first name, shared with every other Tobit */
+  raw.concat(bare.filter(function(k){return k.indexOf(' ')>-1})).forEach(function(k){
+   if(!k||FAMILY.indexOf(noHonor(k.split(' '))[0])>-1)return;(full[k]=full[k]||[]);if(full[k].indexOf(id)<0)full[k].push(id)});
+  var f=bare[0].split(' ')[0];if(f){(first[f]=first[f]||[]).push(id)}});
+ var keys=Object.keys(full).sort(function(a,b){return b.split(' ').length-a.split(' ').length||b.length-a.length});
+ function recent(ids){return ids.slice().sort(function(a,b){var x=pd(M.byId[a].lastContact),y=pd(M.byId[b].lastContact);return x<y?1:x>y?-1:nameOf(M.byId[a]).localeCompare(nameOf(M.byId[b]))})}
+ (events||[]).slice().sort(function(a,b){return String(a.s)<String(b.s)?-1:1}).forEach(function(ev){
+  var s=String(ev.s||''),date=s.slice(0,10),title=String(ev.t||'').trim();
+  if(String(ev.a)==='1'||date!==T||!title)return;
+  var nt=normName(title);if(!nt||never[nt])return;
+  var words=nt.split(' '),used=words.map(function(){return false});
+  var meety=/&/.test(title)||words.some(function(w){return MEET_WORDS.indexOf(' '+w+' ')>-1});
+  var bare=noHonor(words).length;
+  function hit(word,ids){
+   var key=date+'|'+nt+'|'+word,a=who[key];
+   if(a==='none')return;
+   if(a&&M.byId[a])ids=[a];
+   if(ids.length===1){var id=ids[0];if(!got[id]){got[id]=1;out.meetings.push({pid:id,time:s.slice(11,16),loc:String(ev.loc||'').split(/,|\n/)[0].trim(),title:title})}return}
+   var shown=new RegExp(word.split(' ').join('[^A-Za-z0-9]+'),'i').exec(title);
+   out.ask.push({key:key,title:title,date:date,word:shown?shown[0]:word,ids:recent(ids).slice(0,5)})}
+  function free(i,len){for(var j=i;j<i+len;j++)if(used[j])return false;return true}
+  function take(i,len){for(var j=i;j<i+len;j++)used[j]=true}
+  keys.forEach(function(k){
+   var kw=k.split(' '),len=kw.length;
+   for(var i=0;i+len<=words.length;i++){
+    if(words.slice(i,i+len).join(' ')!==k||!free(i,len))continue;
+    if(len===1&&(NOT_NAMES.indexOf(k)>-1||k.length<2||!(meety||bare===1)))continue;
+    take(i,len);
+    /* one word ("Daniel") is also the first name of every other Daniel: ask */
+    hit(k,len===1?full[k].concat((first[k]||[]).filter(function(x){return full[k].indexOf(x)<0})):full[k])}});
+  words.forEach(function(w,i){
+   if(used[i]||!usableFirst(w)||!first[w]||!(meety||bare===1))return;
+   used[i]=true;hit(w,first[w])})});
+ return out}
+
 if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSED:CLOSED,REASONS:REASONS,CFG_DEF:CFG_DEF,HISTORY_START:HISTORY_START,
  pd:pd,dnum:dnum,diso:diso,addD:addD,addM:addM,todayIn:todayIn,monthShift:monthShift,monthName:monthName,fmtD:fmtD,ago:ago,
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
  powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
  phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved,updateAction:updateAction,
- DRAG_VER:DRAG_VER,scriptVer:scriptVer,DROP:DROP,DROP_NAME:DROP_NAME,freeOk:freeOk,dropTargets:dropTargets,dropAsks:dropAsks,reasonLabel:reasonLabel,restOps:restOps,dropDeps:dropDeps,applyQueue:applyQueue};
+ DRAG_VER:DRAG_VER,scriptVer:scriptVer,DROP:DROP,DROP_NAME:DROP_NAME,freeOk:freeOk,dropTargets:dropTargets,dropAsks:dropAsks,reasonLabel:reasonLabel,restOps:restOps,keepsStage:keepsStage,dropDeps:dropDeps,applyQueue:applyQueue,
+ DAY_STEPS:DAY_STEPS,DAY_DEF:DAY_DEF,reachable:reachable,dayCandidates:dayCandidates,dayGroup:dayGroup,pickMix:pickMix,planToday:planToday,syncDay:syncDay,dayView:dayView,planAhead:planAhead,bringForward:bringForward,
+ dayBands:dayBands,weekEnd:weekEnd,bigName:bigName,longDay:longDay,cleanText:cleanText,storyOf:storyOf,dayWhy:dayWhy,closeToYes:closeToYes,monthSentence:monthSentence,matchEvents:matchEvents};

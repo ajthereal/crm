@@ -2,6 +2,21 @@
 
 A small CRM web app for AJ's Success Together work, for iPhone and iPad (Safari, add to Home Screen). It lives at `<GitHub Pages>/crm/`.
 
+The app opens on the **day view**. The menu there (top right) has Full CRM, Refresh, People per day and Settings; the Full CRM screens have a Day view button to come back.
+
+## Day view ("Distance")
+
+One person at a time. Who needs him now stands in front, big; everyone else is further back. He is never asked how it went: in the evening he says "report my day" to Claude, which reads the Sheet.
+
+- **Today's people** (10 by default, 5 to 25, kept on the device): meetings from the calendar first (each takes 3 places), then promised follow-ups (max 40%), new names (30%), other overdue, stalled and reorder (20%), try again (10%); places a group cannot fill go to the others. Only people with a phone number or Instagram. The picks are fixed for the day on the device.
+- **Done** = a contact logged today, or moved to a later date today. Message logs the chat as before; We already talked (We met) logs it with no method. Someone contacted who was not picked counts as done, and the last open pick steps back to tomorrow.
+- **Not now**: 1, 2 or 3 months uses the same changes as Contact again later; Next week and Tomorrow only set the next date.
+- **Everyone** (tap the bands, or swipe down on the sky): everyone else by when they come up. The future days are a projection only, never written to the Sheet.
+- **Month** (tap the GSV line): the sun is GSV against the target.
+- **Calendar**: `GET ?name=events&from=&to=` on the same Apps Script link (rows `{id,t,a,loc,s,e}`). An event is matched to a person by full name or nickname, or by a first name in a title that reads like a meeting; a shared first name is asked once and remembered on the device.
+
+## Full CRM
+
 Four screens:
 
 - **Today**: the power hour. One ranked list: hot deals, overdue follow-ups, due today, stalled people, reorders due, Not Now people to try again, and new names never contacted. Done logs what happened, the next step and the date in one sheet. Someone who says no, or is not a fit, goes back into the pool from the clock button on their card (also in their person sheet, or Done > Not now): pick 1, 2 or 3 months, the reason is optional. They are hidden from Today until then and come back under Try again.
@@ -39,6 +54,7 @@ If the app asks for a connection, paste the Apps Script `/exec` link and the sec
 ## Files
 
 - `index.html`: the shell. `css/app.css`: the "Cloudlight readout" look, light with a designed dark mode (rules and tokens in `design/MASTER.md`).
+- `js/day.js`, `css/day.css`: the day view (styles scoped under `.day`; Hanken Grotesk, self hosted, licence beside the font files).
 - `js/logic.js`: all the rules and numbers (no page code; also runs in node).
 - `js/data.js`: reading the Sheet, the change queue, plain error messages.
 - `js/app.js`: the screens and sheets.

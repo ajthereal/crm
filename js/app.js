@@ -1,7 +1,7 @@
 /* CRM screens: Today (power hour), Pipeline (this month), Customers (reorders and VIPs), Scoreboard.
    Rendering and taps only; the numbers come from logic.js, the Sheet from data.js. */
 'use strict';
-var UI=Object.assign({tab:'today',track:'cust',cg:'due'},lsGet(K.ui,{}));
+var UI=Object.assign({front:true,tab:'today',track:'cust',cg:'due'},lsGet(K.ui,{}));
 UI.ym='';UI.phc='';UI.showAll=false;UI.showOlder=false;UI.showLater=false;UI.colAll={};UI.method={};UI.pcol='';
 var M=null,TODAY='';
 var TABN=[['today','Today','today'],['pipeline','Pipeline','pipeline'],['customers','Customers','customers'],['score','Scoreboard','score']];
@@ -38,7 +38,7 @@ function stCls(st){return {'Relationship':'s-talk','Prospect':'s-pres','Closing'
 function stChip(st){return st?'<span class="chip '+stCls(st)+'">'+h(st)+'</span>':''}
 function pname(p){return '<span class="pname" translate="no">'+h(nameOf(p))+'</span>'}
 function pid(a){return a.getAttribute('data-id')||''}
-function saveUI(){lsSet(K.ui,{tab:UI.tab,track:UI.track,cg:UI.cg,dragged:UI.dragged})}
+function saveUI(){lsSet(K.ui,{front:UI.front,tab:UI.tab,track:UI.track,cg:UI.cg,dragged:UI.dragged})}
 function person(id){return M&&M.byId[id]||null}
 /* on iPhone (below 768px) #main scrolls and the page does not (see the shell in app.css); on iPad the window scrolls */
 var PHONE=window.matchMedia?matchMedia('(max-width:767.98px)'):null;
@@ -50,13 +50,15 @@ function rebuild(){TODAY=todayIn();M=model(viewTabs(TODAY),TODAY)}
 function onData(){rebuild();render();if(SH&&(SH.kind==='person'||SH.kind==='source')){var a=document.activeElement;if(!(a&&SH.el.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName)))drawSheet()}openLink()}
 function refresh(quiet){
  if(!connected()){openSheet('settings');return Promise.resolve()}
- D.loading=1;render();
+ D.loading=1;render();dayCal();
  return flush().then(function(){return pull()}).then(function(){D.err=''},function(e){D.err=(D.base&&D.base.people.length?'Showing the copy from '+(D.at?hhmm(D.at):'earlier')+'. ':'')+why(e);if(!quiet)toast(why(e))}).then(function(){D.loading=0;onData()})}
 
 /* ---------- shell ---------- */
 function render(){
  /* while a card is held for drag and drop, wait: redrawing would pull the card out from under the finger */
  if(DRAG){DRAG.dirty=true;return}
+ var front=dayOn();dayShell(front);
+ if(front){renderDay();return}
  var nav=document.getElementById('nav'),main=document.getElementById('main');
  nav.innerHTML='<div class="brand mark" translate="no">'+MARK+'<span>CRM</span></div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
   '<div class="foot">'+updTag()+'</div>';
@@ -65,7 +67,7 @@ function render(){
  main.innerHTML=f();
  lg=main.querySelector('.legend');if(lg)lg.scrollLeft=LEGX}
 function header(title,sub,extra){
- return '<header class="hd"><div><h1>'+h(title)+'</h1><p class="sub">'+(sub?'<span>'+h(sub)+'</span>':'')+updTag()+'</p></div><div class="hda">'+(extra||'')+
+ return '<header class="hd"><div><h1>'+h(title)+'</h1><p class="sub">'+(sub?'<span>'+h(sub)+'</span>':'')+updTag()+'<button class="linkb" style="margin-left:auto" data-act="dfront">Day view</button></p></div><div class="hda">'+(extra||'')+
   '<button class="ib" data-act="search" aria-label="Search people">'+ic('search',20)+'</button>'+
   '<button class="ib'+(D.loading?' spin':'')+'" data-act="refresh" aria-label="Refresh from the Sheet">'+ic('refresh',20)+'</button></div></header>'+banners()}
 function banners(){
@@ -556,6 +558,7 @@ document.addEventListener('click',function(e){
  /* the click a browser may send after a drag ends is not a tap */
  if(DRAG||Date.now()-DRAG_END<500){if(e.target.closest&&e.target.closest('#main')){e.preventDefault();e.stopPropagation();return}}
  var m=e.target.closest('a[data-m]');if(m){var mid=pid(m),how=m.getAttribute('data-m');UI.method[mid]=how;
+  if(m.closest('#day'))dayHold();
   /* no preventDefault: the link still opens WhatsApp or Instagram. The count is saved now (before the app is suspended); the redraw waits. */
   try{countTap(mid,how)}catch(err){console.error(err);toast('This chat was not counted: '+String(err&&err.message||err).slice(0,120))}return}
  var a=e.target.closest('[data-act]');if(!a||a.disabled)return;
@@ -661,6 +664,7 @@ function startUpdates(){
   if(navigator.onLine!==false)toast('The app could not set up its offline copy and updates: '+String(e&&e.message||e).slice(0,100))})}
 
 /* ---------- start ---------- */
+Object.assign(ACT,DAYACT);Object.assign(SHEETS,DAYSHEETS);
 cfgLoad();rebuild();render();
 readLink();
 if(!connected())openSheet('settings',settingsState());else{openLink();refresh(true)}

@@ -1,0 +1,197 @@
+/* The day view ("Distance"). Flat bands, large type, 24px sides. Blue only means distance; orange is only the month's sun.
+   Everything is scoped under .day, so the other screens do not change. */
+@font-face{font-family:'Hanken Grotesk';src:url(../assets/fonts/hanken-grotesk-latin-ext-wght-normal.woff2) format('woff2');font-weight:400 700;font-display:swap;
+ unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Hanken Grotesk';src:url(../assets/fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2');font-weight:400 700;font-display:swap;
+ unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+.day{--d-sky:#C9DBEC;--d-b3:#D5E3F0;--d-mid:#DDE8F3;--d-b2:#E0EAF4;--d-mid2:#E4EDF6;--d-b1:#EBF2F8;--d-b0:#F1F6FA;--d-near:#F8FBFD;
+ --d-ink:#1B3A66;--d-i3:#45617F;--d-i2:#3C5A7D;--d-i25:#34537A;--d-i1:#2C4C74;--d-isky:#3A5675;--d-line:#8FAECB;--d-hair:#D5E3F0;
+ --d-btn:#1B3A66;--d-on:#FFFFFF;--d-sun:#F97316}
+@media (prefers-color-scheme:dark){.day{--d-sky:#22385A;--d-b3:#1D3150;--d-mid:#1B2D4A;--d-b2:#182944;--d-mid2:#162540;--d-b1:#132238;--d-b0:#101E33;--d-near:#0E1A2C;
+ --d-ink:#E8F0FA;--d-i3:#A3B9D6;--d-i2:#B4C8E2;--d-i25:#BDD0E8;--d-i1:#CCDCF0;--d-isky:#B9CCE6;--d-line:#57759E;--d-hair:#1D3150;
+ --d-btn:#E8F0FA;--d-on:#0E1A2C}}
+
+.day.dv{position:fixed;top:0;left:0;right:0;bottom:0;z-index:10;display:flex;flex-direction:column;overflow:hidden;background:var(--d-near);color:var(--d-ink);
+ font-family:'Hanken Grotesk',system-ui,sans-serif;font-size:17px;line-height:1.4;
+ --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+ --side:24px;--pl:calc(var(--side) + env(safe-area-inset-left,0px));--pr:calc(var(--side) + env(safe-area-inset-right,0px));
+ --sky:max(168px,calc(var(--st) + 128px));--h3:52px;--h2:68px;--h1:92px;--f3:17px;--f2:26px;--f1:42px;--sun:64px;--name:92px}
+.day.dv[hidden]{display:none}
+.day.dv button,.day.dv a{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.day.dv button{background:transparent;border:0;border-radius:0;padding:0;cursor:pointer;text-align:left}
+.day.dv a{text-decoration:none}
+.day.dv h1,.day.dv p{margin:0;font-family:inherit}
+.day.dv :focus-visible{outline:2px solid var(--d-ink);outline-offset:-2px}
+.day.dv .dmain:focus-visible,.day.dv .dig:focus-visible{outline-offset:3px}
+
+/* sky: the sun rises behind the bands with the month's GSV (--r = 0 on the horizon, 1 near the top) */
+.day .dsky{position:relative;flex:none;height:var(--sky);background:var(--d-sky)}
+.day .dtop{position:absolute;z-index:2;left:var(--pl);right:calc(var(--pr) - 10px);top:calc(var(--st) + 8px);display:flex;justify-content:space-between;align-items:center}
+.day .dtopl{display:flex;gap:20px}
+.day.dv .dtext{min-width:44px;min-height:44px;display:inline-flex;align-items:center;font-size:16px;font-weight:500}
+.day.dv .dmenu{width:44px;height:44px;display:grid;place-items:center}
+.day .dsaving{position:absolute;left:var(--pl);top:calc(var(--st) + 50px);font-size:14px}
+.day .dsun{position:absolute;right:calc(var(--pr) + 16px);width:var(--sun);height:var(--sun);border-radius:50%;background:var(--d-sun);
+ top:calc(var(--sky) - var(--sun) / 2 - var(--r,0) * max(0px,var(--sky) - var(--st) - 56px - var(--sun) / 2))}
+.day.dv .dgsv{position:absolute;left:var(--pl);bottom:8px;min-height:44px;font-size:16px}
+
+/* three bands, paler and smaller towards the horizon */
+.day.dv .dband{position:relative;z-index:1;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:0 var(--pr) 0 var(--pl);white-space:nowrap}
+.day .dband small{font-size:14px;letter-spacing:0;font-weight:400;flex:none}
+.day .dbn{min-width:0;display:block}
+.day .dbn>span{display:block;overflow:hidden;text-overflow:ellipsis}
+.day.dv .dband.b3{height:var(--h3);background:var(--d-b3);color:var(--d-i3);font-size:var(--f3)}
+.day.dv .dband.b2{height:var(--h2);background:var(--d-b2);color:var(--d-i2);font-size:var(--f2);letter-spacing:-.01em}
+.day.dv .dband.b1{height:var(--h1);background:var(--d-b1);color:var(--d-i1);font-size:var(--f1);font-weight:500;letter-spacing:-.025em}
+
+/* near: the one person */
+.day .dnear{position:relative;z-index:1;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--d-near);
+ display:flex;flex-direction:column;padding:20px var(--pr) calc(var(--sb) + 20px) var(--pl)}
+@media (display-mode:standalone){.day .dnear{padding-bottom:max(28px,calc(var(--sb) + 20px))}}
+.day .dcols{flex:1 0 auto;display:flex;flex-direction:column}
+.day .dleft{flex:none;min-width:0}
+.day .dright{flex:1 0 auto;display:flex;flex-direction:column;min-width:0}
+.day .ddots{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:15px;font-variant-numeric:tabular-nums}
+.day .ddr{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.day .ddots>span:last-child{flex:none}
+.day .ddots i{width:7px;height:7px;border-radius:50%;background:var(--d-ink)}
+.day .ddots i.off{background:var(--d-line);opacity:.55}
+.day .dwhen{font-size:17px;font-weight:500;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day.dv .dname{display:block;width:100%;font-size:var(--name);line-height:.98;letter-spacing:-.05em;font-weight:600;white-space:nowrap;overflow:hidden;padding:0 0 .14em}
+.day.dv .dname span{display:inline-block}
+.day.dv .dname.two{white-space:normal;overflow-wrap:anywhere;line-height:1.02;letter-spacing:-.035em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.day .dfull{font-size:17px;margin-top:2px;overflow-wrap:anywhere}
+.day.dv .dstory{display:block;width:100%;margin-top:14px;font-size:20px;line-height:1.35;min-height:44px}
+.day .dtext3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.day .dlast{display:block;color:var(--d-i3)}
+.day .dacts{margin-top:auto;padding-top:14px;display:flex;flex-direction:column;gap:6px}
+.day .dmainrow{display:flex;gap:10px}
+.day.dv .dmain{flex:1;min-width:0;width:100%;height:62px;min-height:62px;border-radius:31px;background:var(--d-btn);color:var(--d-on);font-size:19px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 20px}
+.day .dmain span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day.dv .dig{flex:none;width:62px;height:62px;border-radius:50%;background:var(--d-b2);display:grid;place-items:center}
+.day .dsub{display:flex;justify-content:space-between;gap:8px}
+.day .dsub.center{justify-content:center}
+.day.dv .dsub button{min-height:48px;padding:0 12px;font-weight:500;text-align:center}
+.day .dsub button:first-child{margin-left:-12px}
+.day .dsub button:last-child{margin-right:-12px}
+.day.dv h1.dhead{font-size:34px;line-height:1.05;letter-spacing:-.03em;font-weight:600;overflow-wrap:anywhere}
+.day .ddid{font-size:20px;margin-top:14px}
+.day .dhint{font-size:14px;text-align:center;color:var(--d-i3)}
+.day .dhint.left{text-align:left;margin-top:8px}
+.day .dask{display:flex;flex-direction:column;margin-top:12px}
+.day.dv .dask button{min-height:48px;border-top:1px solid var(--d-hair);font-weight:500;overflow-wrap:anywhere}
+.day .dnote{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--d-line);font-size:15px}
+.day .dnote p{flex:1 1 180px}
+.day .dnote div{display:flex;gap:16px}
+.day.dv .dnote button{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+/* not now: how far back */
+.day .dlsky{flex:none;height:calc(var(--st) + 56px);background:var(--d-sky)}
+.day .ddepths{flex:5 1 0;min-height:260px;display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none}
+.day .ddepths *{touch-action:none}
+.day.dv .ddepths button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:44px;padding:0 var(--pr) 0 var(--pl);font-size:16px}
+.day.dv .ddepths button[aria-pressed="true"]{font-weight:600}
+.day .ddepths span{flex:none}
+.day .ddepths b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;line-height:1.3;letter-spacing:-.03em}
+.day.dv .z0{flex:80 1 0;background:var(--d-b3);color:var(--d-i3)}.day .z0 b{font-size:21px}
+.day.dv .z1{flex:90 1 0;background:var(--d-mid);color:var(--d-i2)}.day .z1 b{font-size:28px}
+.day.dv .z2{flex:98 1 0;background:var(--d-mid2);color:var(--d-i25)}.day .z2 b{font-size:36px}
+.day.dv .z3{flex:106 1 0;background:var(--d-b1);color:var(--d-i1)}.day .z3 b{font-size:46px}
+.day.dv .z4{flex:118 1 0;background:var(--d-b0);color:var(--d-ink)}.day .z4 b{font-size:58px}
+.day .dlnear{flex:0 1 auto;min-height:0}
+.day .dwhy{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:8px}
+.day.dv .dwhy button{min-height:44px;min-width:44px;font-size:15px;color:var(--d-i3)}
+.day.dv .dwhy button[aria-pressed="true"]{color:var(--d-ink);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+
+/* everyone: far at the top, today at the bottom */
+.day .debands{flex:1 1 0;min-height:120px;display:flex;flex-direction:column;overflow-y:auto;background:var(--d-sky)}
+.day.dv .deband{flex:1 0 auto;display:flex;flex-direction:column;width:100%;min-height:58px;padding:8px var(--pr) 8px var(--pl)}
+.day .derow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%;font-size:16px}
+.day .delab{min-width:0;line-height:1.15}
+.day .defield{display:block;flex:1;min-height:10px;width:100%;margin-top:6px;overflow:hidden;fill:currentColor}
+.day .defield svg{display:block;position:static;opacity:.75}
+.day.dv .deband.far{flex-grow:1.4;min-height:calc(var(--st) + 104px);padding-top:calc(var(--st) + 52px);background:var(--d-sky);color:var(--d-isky)}
+.day.dv .deband.e3{background:var(--d-b3);color:var(--d-i3)}.day .e3 .delab{font-size:18px}
+.day.dv .deband.e2{background:var(--d-mid);color:var(--d-i2)}.day .e2 .delab{font-size:23px;letter-spacing:-.01em}
+.day.dv .deband.e1{flex-grow:1.2;background:var(--d-mid2);color:var(--d-i25)}.day .e1 .delab{font-size:28px;letter-spacing:-.02em}
+.day.dv .deband.e0{flex-grow:1.4;min-height:72px;background:var(--d-b1);color:var(--d-i1)}.day .e0 .delab{font-size:36px;font-weight:500;letter-spacing:-.025em}
+/* with few bands the far one is still the top one */
+.day .debands>:first-child{padding-top:calc(var(--st) + 52px);min-height:calc(var(--st) + 104px)}
+.day.dv .dbackb{position:absolute;z-index:3;left:var(--pl);top:calc(var(--st) + 8px)}
+.day .devnear{flex:0 0 auto;max-height:60%;padding-top:14px}
+.day.dv .detoday{display:block;flex:none;width:100%}
+.day .denames{display:block;margin-top:6px;font-size:56px;line-height:1.2;letter-spacing:-.045em;font-weight:600}
+.day .denames>span{display:block;padding-bottom:.1em;margin-bottom:-.1em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day.dv .dfind{flex:none;width:100%;height:56px;margin-top:14px;padding:0 22px;border-radius:28px;background:var(--d-b2);font-size:18px}
+
+/* one band's people */
+.day .dlhead{flex:none;background:var(--d-sky);padding:calc(var(--st) + 8px) var(--pr) 16px var(--pl)}
+.day .dlhead h1{font-size:34px;line-height:1.1;letter-spacing:-.03em;font-weight:600;margin-top:8px}
+.day .dlist{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 var(--pr) calc(var(--sb) + 24px) var(--pl)}
+.day.dv .drow{display:block;width:100%;min-height:64px;padding:10px 0;border-bottom:1px solid var(--d-hair)}
+.day .drow b{display:block;font-size:20px;font-weight:500;overflow-wrap:anywhere}
+.day .drow span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;color:var(--d-i3);overflow-wrap:anywhere}
+.day.dv .dshow{display:block;width:100%;min-height:56px;text-align:center;font-weight:600}
+.day .dempty{padding-top:20px}
+
+/* the month */
+.day .dmsky{position:relative;flex:0 0 52%;background:var(--d-sky);--msun:200px;--line:calc(var(--st) + 96px);overflow:hidden}
+.day .dline{position:absolute;left:var(--pl);right:var(--pr);top:var(--line);transform:translateY(-50%);display:flex;align-items:center;gap:12px;font-size:16px}
+.day .dline i{flex:1;height:1px;background:var(--d-line)}
+.day .dmsky .dsun{width:var(--msun);height:var(--msun);right:auto;left:calc(50% - var(--msun) / 2);
+ top:calc(100% - var(--msun) / 2 - var(--r,0) * max(0px,100% - var(--msun) / 2 - var(--line) - 10px - var(--msun) / 2))}
+.day .dmnear{padding-top:24px}
+.day.dv h1.dbig{font-size:92px;line-height:.95;letter-spacing:-.05em;font-weight:600}
+.day .dsent{font-size:20px;margin-top:14px}
+.day .dmrows{margin-top:auto;padding-top:14px}
+.day.dv .dmrows button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:64px;border-top:1px solid var(--d-hair);font-size:20px}
+.day .dmrows span:first-child{font-weight:500}
+
+/* the menu and the toast while the day view is up */
+.day.sheet-bg .dmenulist{display:flex;flex-direction:column;margin-top:12px}
+.day.sheet-bg .dmenulist>button,.day.sheet-bg .dstep{min-height:56px;border:0;border-top:1px solid var(--line);background:transparent;font-size:17px;font-weight:600;text-align:left}
+.day.sheet-bg .dstep{display:flex;align-items:center;gap:8px}
+.day.sheet-bg .dstep span{flex:1}
+.day.sheet-bg .dstep button{width:44px;height:44px;border-radius:50%;background:var(--sunken);font-size:22px;text-align:center}
+.day.sheet-bg .dstep button:disabled{opacity:.35}
+.day.sheet-bg .dstep b{min-width:32px;text-align:center}
+#toast.day{top:calc(env(safe-area-inset-top,0px) + 8px);bottom:auto;left:50%;background:var(--d-ink);color:var(--d-near);width:max-content;max-width:calc(100% - 32px)}
+
+/* short phones: the sky and bands give way first */
+@media (max-height:760px){
+ .day.dv{--sky:calc(var(--st) + 124px);--h3:40px;--h2:52px;--h1:68px;--f3:16px;--f2:22px;--f1:34px;--sun:56px;--name:76px}
+ .day .dnear{padding-top:14px}
+ .day .dstory{margin-top:8px}.day.dv .dstory{margin-top:8px;font-size:18px}
+ .day .dacts{padding-top:8px;gap:2px}
+ .day .dmsky{flex-basis:44%;--msun:150px;--line:calc(var(--st) + 72px)}
+ .day.dv h1.dbig{font-size:72px}
+ .day .denames{font-size:40px}
+ .day.dv h1.dhead{font-size:30px}
+ .day.dv .dask button{min-height:44px}.day .dask{margin-top:6px}
+ .day .z3 b{font-size:36px}.day .z4 b{font-size:44px}.day .z2 b{font-size:30px}
+ .day .ddepths{min-height:230px}
+ .day.dv .drow{min-height:56px}
+}
+@media (max-height:620px){
+ .day.dv{--sky:calc(var(--st) + 104px);--h3:32px;--h2:40px;--h1:52px;--f2:20px;--f1:28px;--sun:44px;--name:60px}
+ .day.dv .dmain,.day.dv .dig{height:52px;min-height:52px}.day.dv .dig{width:52px}
+ .day .dtext3{-webkit-line-clamp:2}
+}
+
+/* iPad: the same landscape at full width, the near area in two columns */
+@media (min-width:768px){
+ .day.dv{--side:max(48px,calc((100% - 1100px) / 2));--sky:max(300px,30vh);--h3:72px;--h2:92px;--h1:128px;--f3:20px;--f2:30px;--f1:52px;--sun:136px;--name:148px}
+ .day .dnear{padding-top:32px}
+ .day .dcols{flex-direction:row;gap:48px}
+ .day .dleft{flex:1 1 0}
+ .day .dright{flex:1 1 0}
+ .day .dright>:first-child{margin-top:0}
+ .day.dv .dstory{margin-top:0;font-size:22px}
+ .day .dacts{margin-top:0;padding-top:24px}
+ .day .ddid{margin-top:0}
+ .day .devnear .derow{font-size:18px}
+ .day .debands .defield{margin-top:8px}
+}
+@media (min-width:768px) and (max-height:900px){.day.dv{--sky:240px;--h3:60px;--h2:76px;--h1:104px;--f1:46px;--sun:112px;--name:120px}.day .dmsky{flex-basis:46%;--msun:170px;--line:72px}.day.dv h1.dbig{font-size:72px}}
+@media (prefers-reduced-motion:reduce){.day *{animation:none!important;transition:none!important}}

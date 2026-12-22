@@ -25,18 +25,21 @@ if(window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/gabarito-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css?v=16">
+<link rel="stylesheet" href="css/day.css?v=1">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div id="day" class="day dv" role="main" hidden></div>
 <div id="shell">
 <nav id="nav" aria-label="Sections"></nav>
 <main id="main" tabindex="-1"></main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:40px">The CRM needs JavaScript turned on.</p></noscript>
-<script src="js/logic.js?v=12"></script>
+<script src="js/logic.js?v=13"></script>
 <script src="js/data.js?v=7"></script>
-<script>if(/[?&#]demo\b/.test(location.search+location.hash))document.write('<script src="js/demo.js?v=5"><\/script>')</script>
-<script src="js/app.js?v=15"></script>
+<script>if(/[?&#]demo\b/.test(location.search+location.hash))document.write('<script src="js/demo.js?v=6"><\/script>')</script>
+<script src="js/day.js?v=1"></script>
+<script src="js/app.js?v=16"></script>
 </body>
 </html>

@@ -191,10 +191,10 @@ var TDR=[
  {type:'tov',period:'2026-11',scope:'org',value:'47647,10',note:'per 26 Nov 23:31'},
  {type:'tov',period:'2026-11',scope:'personal',value:'891,90',note:''},
  {type:'snap',period:'2026-11-27',scope:'PT. ALVACY HANA UTAMA',value:'891,90',note:'{}'},
- {type:'snap',period:'2026-11-28',scope:'DAMAI PUTRA FITRYAN',value:'7070,10',note:'{}'},
+ {type:'snap',period:'2026-11-28',scope:'BUDI CONTOH',value:'7070,10',note:'{}'},
  {type:'tov',period:'2026-11',scope:'personal',value:'894,90',note:'per 28 Nov 08:00'},
  {type:'tov',period:'2026-11',scope:'personal',value:'3002,90',note:''},
- {type:'tov',period:'2026-11',scope:'leg:Yovita Amanda',value:'79,00',note:''},
+ {type:'tov',period:'2026-11',scope:'leg:Citra Contoh',value:'79,00',note:''},
  {type:'pdl',period:'2026-12-14',scope:'personal',value:'10000,00',note:'hard deadline'},
  {type:'tov',period:'Tue Dec 01 2026 00:00:00 GMT+0700 (Western Indonesia Time)',scope:'personal',value:'66,00',note:''},
  {type:'snap',period:'2026-12-13',scope:'PT. ALVACY HANA UTAMA',value:'66,00',note:'{}'},
@@ -521,6 +521,12 @@ t('restOps: 3 months is only the no, 1 and 2 add the date, no reason is stored a
  eq(L.restOps(p,3,'money',TD),[NO('money')]);
  eq(L.restOps(p,1,'',TD),[NO('other'),SET({nextDate:'2027-01-18'})]);
  eq(L.restOps(p,2,'timing',TD),[NO('timing'),SET({nextDate:'2027-02-18'})])});
+t('restOps: customers and builders keep their stage, they only get the later date',function(){
+ ['Customer','TRME Active','Warming Partner','Partner'].forEach(function(st){var o=L.restOps({id:'x',stage:st},1,'money','2026-12-22');
+  eq(o.length,1);eq(o[0].op,'set');eq(o[0].set,{nextDate:'2027-01-22',waiting:''})})});
+t('matchEvents: a person saved with one name does not win over others with that first name',function(){
+ var M2=L.model({people:[{id:'a',name:'Danu',stage:'Prospect'},{id:'b',name:'Danu Contoh',stage:'Prospect'}],purchases:[],touchlog:[],stagelog:[],crmcfg:[],teamdata:[]},'2026-12-22');
+ var r=L.matchEvents([{id:'1',t:'Coffee with Danu',a:'0',s:'2026-12-22 15:00',e:'2026-12-22 16:00',loc:''}],M2,null);eq(r.meetings.length,0);eq(r.ask[0].ids.length,2)});
 t('restOps: month ends clamp',function(){
  var p=P({id:'r',stage:'Prospect'});
  eq(L.restOps(p,2,'','2026-12-31')[1].set.nextDate,'2027-02-28');eq(L.restOps(p,1,'','2027-01-31')[1].set.nextDate,'2027-02-28');
@@ -547,6 +553,114 @@ t('pipeline later: Not Now people with a date after today, soonest first',functi
 t('someone messaged today and then put off until later leaves Today',function(){
  var tabs={people:[P({id:'r',name:'R',stage:'Not Now',nextDate:'2027-01-18',lastContact:TD})],touchlog:[{pid:'r',date:TD,result:'Messaged'}]};
  eq(L.powerHour(mk(tabs)),[])});
+
+
+/* ---------- the day view ---------- */
+var PH='0812000000';
+function many(prefix,n,o){var a=[];for(var i=0;i<n;i++)a.push(P(Object.assign({id:prefix+i,name:prefix.toUpperCase()+i+' Test',phone:PH+i},o)));return a}
+/* 6 promised, 8 new, 5 other overdue, 3 to try again, 2 with no number */
+function crowd(){return [].concat(many('p',6,{stage:'Prospect',nextDate:'2026-12-17',lastContact:'2026-12-10'}),many('n',8,{added:'2026-12-01'}),
+ many('o',5,{stage:'Prospect',nextDate:'2026-11-01',lastContact:'2026-10-01'}),many('r',3,{stage:'Not Now',nextDate:'2026-12-01',lastContact:'2026-09-01'}),many('x',2,{phone:''}))}
+function day(people,cfg,state,extra){var M=mk(Object.assign({people:people||crowd()},extra||{}));var s=L.syncDay(M,state||null,Object.assign({n:10,meetings:[]},cfg||{}));return {M:M,s:s,v:L.dayView(M,s)}}
+function count(picks,g){return picks.filter(function(x){return x.g===g}).length}
+function pids(a){return a.map(function(x){return x.id})}
+function touch(pid,i){return {id:'t'+pid,pid:pid,date:TD,type:'chat',result:'Messaged',method:'whatsapp'}}
+t('planToday: 10 places are 4 promised, 3 new, 2 other, 1 try again, interleaved; no one unreachable',function(){
+ var d=day();eq([d.s.picks.length,count(d.s.picks,'promised'),count(d.s.picks,'new'),count(d.s.picks,'other'),count(d.s.picks,'again')],[10,4,3,2,1]);
+ ok(pids(d.s.picks).every(function(id){return id[0]!=='x'}));
+ ok(d.s.picks.slice(0,6).some(function(x){return x.g==='new'}),'new names are not all last')});
+t('planToday: hot counts as promised; an old contact does not; leftovers go to the lists in order',function(){
+ eq(L.dayGroup({cat:'overdue',p:P({nextDate:'2026-12-01',lastContact:'2026-10-01'})},TD),'other');
+ eq(L.dayGroup({cat:'overdue',p:P({nextDate:'2026-12-01',lastContact:'2026-12-04'})},TD),'promised');
+ eq(L.dayGroup({cat:'stalled',p:P({hot:'1'})},TD),'promised');
+ var d=day([].concat(many('n',2,{}),many('o',12,{stage:'Prospect',nextDate:'2026-11-01',lastContact:'2026-10-01'})));
+ eq([d.s.picks.length,count(d.s.picks,'new'),count(d.s.picks,'other')],[10,2,8])});
+t('planToday: a meeting goes first and takes 3 places, by time',function(){
+ var d=day(null,{meetings:[{pid:'x1',time:'15:00'},{pid:'x0',time:'09:00'}]});
+ eq(pids(d.s.picks).slice(0,2),['x0','x1']);eq(d.s.picks.length,2+4);
+ var one=day(null,{meetings:[{pid:'x0',time:'09:00'}]});eq(one.s.picks.length,8);ok(count(one.s.picks,'new')>=3)});
+t('picks stay the same after a contact and a reload; the contacted one counts as done',function(){
+ var a=day(),first=pids(a.s.picks),b=day(null,{},a.s,{touchlog:[touch(first[0])]});
+ eq(pids(b.s.picks),first);eq([b.v.done,b.v.total,b.v.open[0].id],[1,10,first[1]])});
+t('moved to a later date today counts as done; a date set before the pick does not',function(){
+ var a=day(),first=pids(a.s.picks),P2=crowd();P2.forEach(function(p){if(p.id===first[0])p.nextDate='2027-01-18'});
+ var b=day(P2,{},a.s);eq([b.v.done,b.v.total],[1,10]);
+ var m=day([P({id:'m',name:'M',phone:PH,nextDate:'2026-12-30'})],{meetings:[{pid:'m',time:'10:00'}]});eq([m.v.done,m.v.total],[0,1])});
+t('someone who stops qualifying leaves without a replacement',function(){
+ var a=day(),first=pids(a.s.picks),P2=crowd().filter(function(p){return p.id!==first[2]});
+ var b=day(P2,{},a.s);eq([b.v.total,b.v.done],[9,0]);ok(pids(b.v.list).indexOf(first[2])<0)});
+t('someone contacted who was not picked counts as done and the last open pick steps back to tomorrow',function(){
+ var a=day(null,{meetings:[{pid:'x0',time:'09:00'}]}),first=pids(a.s.picks),out=crowd().filter(function(p){return first.indexOf(p.id)<0&&p.id[0]!=='x'})[0].id;
+ var b=day(null,{meetings:[{pid:'x0',time:'09:00'}]},a.s,{touchlog:[touch(out)]});
+ eq([b.v.total,b.v.done],[8,1]);eq(b.s.back,[first[first.length-1]]);ok(pids(b.s.picks).indexOf('x0')===0);
+ eq(L.planAhead(b.M,b.s,10)[0].ids[0],first[first.length-1])});
+t('changing N adds to or takes from the open end only',function(){
+ var a=day(),first=pids(a.s.picks),done={touchlog:[touch(first[9])]};
+ var up=day(null,{n:15},a.s,done);eq(up.s.picks.length,15);eq(pids(up.s.picks).slice(0,10),first);
+ var down=day(null,{n:5},a.s,done);eq(pids(down.s.picks),first.slice(0,4).concat([first[9]]))});
+t('a calendar that arrives later puts the meeting in front and trims the tail; a new day starts again',function(){
+ var a=day(),first=pids(a.s.picks),b=day(null,{meetings:[{pid:'x0',time:'09:00'}]},a.s);
+ eq(pids(b.s.picks),['x0'].concat(first.slice(0,7)));
+ eq(pids(day(null,{meetings:null},b.s).s.picks),pids(b.s.picks),'calendar not read: nothing changes');
+ var old=Object.assign({},b.s,{date:'2026-12-17'});eq(day(null,{},old).s.date,TD)});
+t('bring 5 more forward takes the next of tomorrow and keeps them',function(){
+ var a=day(),next=L.planAhead(a.M,a.s,10)[0].ids.slice(0,5),b=L.bringForward(a.M,a.s,5);
+ eq(pids(b.picks).slice(10),next);var again=day(null,{},b);eq([again.v.total,again.s.more],[15,5])});
+t('planAhead: N a day from tomorrow, dated people on their own date, everyone once',function(){
+ var people=crowd().concat(P({id:'f',name:'F',phone:PH,stage:'Not Now',nextDate:'2027-03-05'}));
+ var d=day(people),days=L.planAhead(d.M,d.s,10),all=[].concat.apply([],days.map(function(x){return x.ids}));
+ eq(days[0].date,'2026-12-19');eq(days[0].ids.length,10);eq(days[days.length-1],{date:'2027-03-05',ids:['f']});
+ eq(all.length,new Set(all).size);eq(all.length+d.s.picks.length,people.length-2)});
+t('bands: far to near, everyone outside today exactly once',function(){
+ eq(L.weekEnd(TD),'2026-12-20');eq(L.weekEnd('2026-12-20'),'2026-12-20');eq(L.weekEnd('2026-12-21'),'2026-12-27');
+ var people=crowd().concat(P({id:'j',name:'J',phone:PH,nextDate:'2027-01-15'}),P({id:'q',name:'Q',phone:PH,stage:'Not Now'}),P({id:'m',name:'M',stage:'Merged',phone:PH}));
+ var d=day(people),B=L.dayBands(d.M,d.s,10);
+ eq(B.map(function(b){return b.label}),['No number or Instagram yet','No date','January','This week']);
+ var far=L.dayBands(d.M,d.s,1);eq(far.map(function(b){return b.label}).slice(-3),['December','Next week','This week']);
+ eq(B.reduce(function(a,b){return a+b.items.length},0)+d.s.picks.length,people.length-1);
+ eq(B[1].items.map(function(x){return x.id}),['q'])});
+t('large name: nickname or first name, honorific dropped only when something remains',function(){
+ eq(L.bigName({name:'Ko Bayu (Demo Club)'}),'Bayu');eq(L.bigName({name:'dr. Sinta Z.'}),'Sinta');eq(L.bigName({name:'Bu Contoh'}),'Contoh');
+ eq(L.bigName({name:'Kak'}),'Kak');eq(L.bigName({name:'Maya Sample',nick:'Ci May'}),'May');eq(L.bigName({name:'X',nick:'Mama Jo'}),'Mama Jo');eq(L.bigName({}),'No name');eq(L.bigName({name:'M. Contoh Sample'}),'M. Contoh')});
+t('story: real data only, raw dates cleaned, bookkeeping dropped',function(){
+ var raw='Said Tue Oct 13 2026 00:00:00 GMT+0700 (Waktu Indonesia Barat) she would try';
+ eq(L.cleanText(raw,TD),'Said Oct 13 she would try');
+ var p=P({id:'a',name:'Maya Sample',notes:'Old part | Maya Sample — Plays tennis · listed 2 Dec 2026',lastContact:'2026-12-06'});
+ eq(L.storyOf(mk({people:[p]}),p),{text:'Plays tennis',talked:'Last talked 12 days ago'});
+ var q=P({id:'b',name:'B',source:'Tennis',tags:'Miro; Dec',notes:'From Miro board'});
+ eq(L.storyOf(mk({people:[q]}),q),{text:'Nothing noted yet. Source: Tennis. Tags: Miro, Dec.',talked:'You have not written to them yet'});
+ var r=P({id:'c',name:'C',nextAction:'Send photos',notes:'n'});
+ eq(L.storyOf(mk({people:[r],touchlog:[{pid:'c',date:'2026-12-01',note:'Sister gets married'}]}),r).text,'Sister gets married')});
+t('list reasons never call anyone overdue',function(){
+ var d=day(),M=d.M;L.powerHour(M).forEach(function(x){ok(!/overdue|late|stalled/i.test(L.dayWhy(M,x.p,x.cat)))})});
+t('month sentences',function(){
+ eq(L.monthSentence('2026-12-22',66,10000),'December has 9 days left. Reaching 10,000 GSV takes 1,104 a day from here.');
+ eq(L.monthSentence('2026-12-30',66,10000),'December has 1 day left. Reaching 10,000 GSV takes 9,934 more.');
+ eq(L.monthSentence('2026-12-31',66,10000),'Today is the last day of December. Reaching 10,000 GSV takes 9,934 more.');
+ eq(L.monthSentence('2026-12-22',10000,10000),'You reached 10,000 GSV. December has 9 days left.');
+ eq(L.monthSentence('2027-02-27',null,10000),'No GSV yet for this month. February has 1 day left.');
+ eq(L.monthSentence('2026-12-22',5,0),'December has 9 days left.')});
+function cal(t,o){return Object.assign({id:'e',t:t,a:'',loc:'',s:TD+' 15:00'},o)}
+var FOLK=[P({id:'maya',name:'Maya Sample'}),P({id:'bu1',name:'Budi Contoh'}),P({id:'bu2',name:'Budi Dummy'}),P({id:'kd',name:'Ko Tobit'}),P({id:'dn',name:'Tobit Mock'}),
+ P({id:'rani',name:'Rani Test',nick:'Ran Ran'}),P({id:'jas',name:'Jasmine Sample'}),P({id:'gr',name:'Grace Demo'}),P({id:'mg',name:'Merged One',stage:'Merged'})];
+function met(title,o,answers){var r=L.matchEvents([cal(title,o)],mk({people:FOLK}),answers);return [r.meetings.map(function(m){return m.pid}),r.ask.map(function(a){return a.word+':'+a.ids.slice().sort()})]}
+t('calendar: full name or nick wins; place and time come along',function(){
+ eq(met('MAYA, sample!'),[['maya'],[]]);eq(met('Zoom ran-ran'),[['rani'],[]]);
+ var r=L.matchEvents([cal('Coffee with Maya',{loc:'Senopati, Jakarta'})],mk({people:FOLK}));
+ eq(r.meetings,[{pid:'maya',time:'15:00',loc:'Senopati',title:'Coffee with Maya'}])});
+t('calendar: a first name needs a meeting word or a title that is only the name',function(){
+ eq(met('Maya'),[['maya'],[]]);eq(met('AJ x Maya'),[['maya'],[]]);eq(met('Maya & me'),[['maya'],[]]);eq(met('Maya invoice'),[[],[]])});
+t('calendar: ignores all day, other days, family, common words, merged people',function(){
+ eq(met('Coffee with Maya',{a:'1'}),[[],[]]);eq(met('Coffee with Maya',{s:'2026-12-19 09:00'}),[[],[]]);
+ eq(met('Lunch with Jasmine'),[[],[]]);eq(met('Team meeting'),[[],[]]);eq(met('Coffee with Merged'),[[],[]])});
+t('calendar: a shared first name is asked once and the answer is remembered',function(){
+ eq(met('Coffee with Budi'),[[],['Budi:bu1,bu2']]);
+ eq(met('Coffee with Tobit'),[[],['Tobit:dn,kd']]);eq(met('Coffee with Ko Tobit'),[['kd'],[]]);
+ var key=TD+'|coffee with budi|budi',who={};who[key]='bu2';
+ eq(met('Coffee with Budi',{},{who:who,never:{}}),[['bu2'],[]]);who[key]='none';eq(met('Coffee with Budi',{},{who:who,never:{}}),[[],[]]);
+ eq(met('Coffee with Budi',{},{who:{},never:{'coffee with budi':1}}),[[],[]])});
+t('We already talked logs a chat with no method',function(){
+ var M=mk({people:[P({id:'a',phone:PH})]});eq(L.tapOp(M,'a','',TD).touch,{type:'chat',result:'Messaged',note:'',method:''})});
 
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);
