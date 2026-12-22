@@ -1,8 +1,8 @@
 /* CRM offline shell. The page itself (index.html) is network first, so a new release shows on the next open;
    the cached copy is used only when the network fails. Versioned files (?v=) are cache first.
    Apps Script calls are never cached: they always go to the network. Bump V (and ?v=) when any file changes. */
-var V='crm-v21';
-var FILES=['./','index.html','css/app.css?v=16','css/day.css?v=1','js/logic.js?v=13','js/data.js?v=8','js/day.js?v=1','js/app.js?v=17','manifest.webmanifest',
+var V='crm-v22';
+var FILES=['./','index.html','css/app.css?v=16','css/day.css?v=1','js/logic.js?v=14','js/data.js?v=8','js/day.js?v=2','js/app.js?v=17','manifest.webmanifest',
  'icons/closer-192.png','icons/closer-512.png','icons/closer-180.png','assets/fonts/gabarito-500.woff2','assets/fonts/gabarito-600.woff2','assets/fonts/gabarito-700.woff2',
  'assets/fonts/hanken-grotesk-latin-wght-normal.woff2','assets/fonts/hanken-grotesk-latin-ext-wght-normal.woff2'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(FILES)}).then(function(){return self.skipWaiting()}))});

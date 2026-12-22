@@ -662,5 +662,11 @@ t('calendar: a shared first name is asked once and the answer is remembered',fun
 t('We already talked logs a chat with no method',function(){
  var M=mk({people:[P({id:'a',phone:PH})]});eq(L.tapOp(M,'a','',TD).touch,{type:'chat',result:'Messaged',note:'',method:''})});
 
+t('report button: stays for an earlier day until its taps have an outcome',function(){
+ function R(rows){return L.reportDay(mk({people:[P({id:'a'}),P({id:'b'})],touchlog:rows}),TD)}
+ function r(p,d,x){return {id:p+d+x,pid:p,date:d,type:'chat',result:x}}
+ eq(R([]),'');eq(R([r('a','2026-12-17','Messaged')]),'2026-12-17');eq(R([r('a','2026-12-17','Messaged'),r('a','2026-12-17','Replied')]),'');
+ eq(R([r('a','2026-12-17','Messaged'),r('b',TD,'Messaged')]),TD);eq(R([r('a','2026-12-01','Messaged')]),'');eq(R([r('a','2026-12-15','Messaged'),r('b','2026-12-16','Messaged')]),'2026-12-16')});
+
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);

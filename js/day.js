@@ -7,7 +7,7 @@ var DK={n:'crm-day-n',day:'crm-day',cal:'crm-day-cal',who:'crm-day-who'};
 if(typeof DEMO_DB!=='undefined')Object.keys(DK).forEach(function(k){DK[k]=DK[k].replace('crm-','crm-demo-')});
 var DY={screen:'front',state:null,view:null,who:'',depth:2,reason:'',hold:'',holdT:0,key:'',listN:50,from:'front',cur:'',bands:[],cal:null,calErr:false,drag:false,y0:null,html:''};
 var DEPTHS=[{label:'3 months',m:3},{label:'2 months',m:2},{label:'1 month',m:1},{label:'Next week',d:7},{label:'Tomorrow',d:1}];
-var CLAUDE_URL='https://claude.ai/new?q=report%20my%20day';
+var CLAUDE_URL='https://claude.ai/new?q=';
 
 function dayOn(){return UI.front!==false}
 function dayN(){var n=+lsGet(DK.n,DAY_DEF);return DAY_STEPS.indexOf(n)>-1?n:DAY_DEF}
@@ -64,12 +64,14 @@ function dayNotes(){
  else if(Q.length&&D.offline)note(plural(Q.length,'change')+' waiting to go to the Sheet (offline).',b('qretry','Send now'));
  if(DY.calErr&&connected())note('Calendar not loaded',b('dcal','Retry'));
  return o}
-function reportLink(cls,label){return '<a class="'+cls+'" href="'+CLAUDE_URL+'" target="_blank" rel="noopener" data-report>'+label+'</a>'}
+function reportLink(cls,day){
+ var past=day!==TODAY,words='report my day'+(past?' for '+longDate(day):''),wd=longDate(day).split(',')[0],main=cls==='dmain';
+ return '<a class="'+cls+'" href="'+CLAUDE_URL+encodeURIComponent(words)+'" target="_blank" rel="noopener" data-report="'+h(words)+'"><span>'+(past?'Report '+wd:main?'Report my day':'Report')+'</span></a>'}
 function skyTop(){
- var chats=chatsOn(M,TODAY),done=DY.view.total&&!DY.view.open.length;
- return '<div class="dtop"><div class="dtopl"><button class="dtext" data-act="devery">Everyone</button>'+(chats&&!done?reportLink('dtext','Report'):'')+'</div>'+
+ var rep=reportDay(M,TODAY),done=DY.view.total&&!DY.view.open.length;
+ return '<div class="dtop"><div class="dtopl"><button class="dtext" data-act="devery">Everyone</button>'+(rep&&!done?reportLink('dtext',rep):'')+'</div>'+
   '<button class="dmenu" data-act="dmenu" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>'+
-  (chats&&!done?'<p class="dsaving" data-saving></p>':'')}
+  (rep&&!done?'<p class="dsaving" data-saving></p>':'')}
 
 /* ---------- front ---------- */
 /* the three bands: the next people of today, then tomorrow's first, nearest at the bottom */
@@ -103,11 +105,11 @@ function frontHtml(){
   }else o+='<div class="dmainrow"><button class="dmain" data-act="contact" data-id="'+id+'"><span>Add phone or Instagram</span></button></div>';
   o+='<div class="dsub"><button data-act="dlater" data-id="'+id+'">Not now</button><button data-act="dtalked" data-id="'+id+'">'+(meet?'We met':'We already talked')+'</button></div></div></div>';
  }else{
-  var chats=chatsOn(M,TODAY),what=peopleWord(v.done)+(v.meetingsDone?', '+plural(v.meetingsDone,'meeting'):''),
+  var rep=reportDay(M,TODAY),what=peopleWord(v.done)+(v.meetingsDone?', '+plural(v.meetingsDone,'meeting'):''),
    more=planAhead(M,DY.shown,dayN()).reduce(function(a,d){return a+d.ids.length},0),none=M.people.filter(function(p){return !reachable(p)}).length;
   o+='<div class="dleft">'+dots+'<h1 class="dhead">'+(v.total?'That’s everyone for today':'No one is waiting today')+'</h1></div><div class="dright">'+
    '<p class="ddid">'+h(v.done?what:none?peopleWord(none)+' have no number or Instagram yet.':'Nothing to do here.')+'</p><div class="dacts">'+
-   (chats?reportLink('dmain','<span>Report my day</span>')+'<p class="dhint">If the text is not there, paste it. <span data-saving></span></p>':'')+
+   (rep?reportLink('dmain',rep)+'<p class="dhint">If the text is not there, paste it. <span data-saving></span></p>':'')+
    (more?'<div class="dsub center"><button data-act="dmore">Bring '+Math.min(5,more)+' more forward</button></div>':'')+'</div></div>';
  }
  DY.curId=cur&&!ask?cur.id:'';
@@ -288,9 +290,9 @@ var DAYACT={
 
 /* Report my day: copy the words and open Claude in the same tap (the link itself opens it) */
 document.addEventListener('click',function(e){
- if(!e.target.closest||!e.target.closest('a[data-report]'))return;
- function no(){toast('Could not copy. Type “report my day” yourself.')}
- try{navigator.clipboard.writeText('report my day').then(function(){toast('Copied. If the text is not there, paste it.')},no)}catch(err){no()}});
+ var a=e.target.closest&&e.target.closest('a[data-report]');if(!a)return;var words=a.getAttribute('data-report');
+ function no(){toast('Could not copy. Type “'+words+'” yourself.')}
+ try{navigator.clipboard.writeText(words).then(function(){toast('Copied. If the text is not there, paste it.')},no)}catch(err){no()}});
 /* drag the name up or down over the bands; swipe down from the sky to see everyone */
 function depthAt(y){var B=el().querySelectorAll('.ddepths button');for(var i=0;i<B.length;i++){var r=B[i].getBoundingClientRect();if(y>=r.top&&y<r.bottom)return i}return -1}
 document.addEventListener('pointerdown',function(e){

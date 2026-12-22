@@ -318,6 +318,14 @@ function dropAsks(col){return (DROP[col]||[]).length>1}
 function contactSaved(j,pid){var p=j&&j.ok&&j.person;return !!p&&typeof p==='object'&&String(p.id)===String(pid)&&('phone' in p)&&('ig' in p)}
 /* chats on a day = how many different people have a touchlog line that day (local, not yet saved lines included) */
 function chatsOn(M,day){var s={},n=0;M.touch.forEach(function(x){if(x.date===day&&x.pid&&!s[x.pid]){s[x.pid]=1;n++}});return n}
+/* the day the Report button is about: today once someone was contacted, else the newest of the last 7 days that still has a
+   tap without an outcome, so a day can be reported after midnight. '' = nothing to report */
+function reportDay(M,today){
+ if(chatsOn(M,today))return today;
+ var last={},from=addD(today,-7),day='';
+ M.touch.forEach(function(x){if(x.pid)last[x.pid]=x});
+ Object.keys(last).forEach(function(k){var x=last[k];if(x.result===TAP_RESULT&&M.byId[k]&&x.date>=from&&x.date<today&&x.date>day)day=x.date});
+ return day}
 function touchedOn(M,pid,day){pid=String(pid);return M.touch.some(function(x){return x.pid===pid&&x.date===day})}
 
 /* ---------- counting a chat and the Done sheet's save ---------- */
@@ -665,7 +673,7 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  pd:pd,dnum:dnum,diso:diso,addD:addD,addM:addM,todayIn:todayIn,monthShift:monthShift,monthName:monthName,fmtD:fmtD,ago:ago,
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
- powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
+ powerHour:powerHour,chatsOn:chatsOn,reportDay:reportDay,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
  phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved,updateAction:updateAction,
  DRAG_VER:DRAG_VER,scriptVer:scriptVer,DROP:DROP,DROP_NAME:DROP_NAME,freeOk:freeOk,dropTargets:dropTargets,dropAsks:dropAsks,reasonLabel:reasonLabel,restOps:restOps,keepsStage:keepsStage,dropDeps:dropDeps,applyQueue:applyQueue,
  DAY_STEPS:DAY_STEPS,DAY_DEF:DAY_DEF,reachable:reachable,dayCandidates:dayCandidates,dayGroup:dayGroup,pickMix:pickMix,planToday:planToday,syncDay:syncDay,dayView:dayView,planAhead:planAhead,bringForward:bringForward,
