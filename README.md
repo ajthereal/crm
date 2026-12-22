@@ -1,4 +1,4 @@
-# CRM
+# Closer (AJ's CRM)
 
 A small CRM web app for AJ's Success Together work, for iPhone and iPad (Safari, add to Home Screen). It lives at `<GitHub Pages>/crm/`.
 

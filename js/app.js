@@ -32,7 +32,7 @@ function hhmm(t){try{return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digi
 function updated(){return D.loading?'Updating…':D.at?'Last updated '+hhmm(D.at):'Not loaded yet'}
 function updCls(){return D.loading?'busy':D.err?'bad':D.at?'':'stale'}
 function updTag(){return '<span class="upd '+updCls()+'">'+h(updated())+'</span>'}
-var MARK='<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1E3A8A"/><rect x="7.5" y="17" width="4" height="7" rx="2" fill="#fff"/><rect x="14" y="13" width="4" height="11" rx="2" fill="#fff"/><rect x="20.5" y="12" width="4" height="12" rx="2" fill="#fff"/><circle cx="22.5" cy="7.6" r="2.6" fill="#F97316"/></svg>';
+var MARK='<svg width="32" height="32" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="27" fill="#C9DBEC"/><circle cx="73" cy="20" r="5" fill="#557CA6"/><circle cx="64" cy="37" r="10" fill="#1B3A66"/><circle cx="41" cy="67" r="23" fill="#F97316"/></svg>';
 function longDate(iso){return DAYS[(dnum(iso)+4)%7]+', '+MONL[+iso.slice(5,7)-1]+' '+(+iso.slice(8,10))}
 function stCls(st){return {'Relationship':'s-talk','Prospect':'s-pres','Closing':'s-pres','Warming Partner':'s-build','Partner':'s-build','Customer':'s-close','TRME Active':'s-close','Not Now':'s-no'}[st]||''}
 function stChip(st){return st?'<span class="chip '+stCls(st)+'">'+h(st)+'</span>':''}
@@ -60,7 +60,7 @@ function render(){
  var front=dayOn();dayShell(front);
  if(front){renderDay();return}
  var nav=document.getElementById('nav'),main=document.getElementById('main');
- nav.innerHTML='<div class="brand mark" translate="no">'+MARK+'<span>CRM</span></div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
+ nav.innerHTML='<div class="brand mark" translate="no">'+MARK+'<span>Closer</span></div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
   '<div class="foot">'+updTag()+'</div>';
  var f={today:renderToday,pipeline:renderPipeline,customers:renderCustomers,score:renderScore}[UI.tab]||renderToday;
  var lg=main.querySelector('.legend');if(lg)LEGX=lg.scrollLeft;
@@ -352,7 +352,7 @@ SHEETS.settings=function(st){
  o+='<div class="divider"></div><h3 style="margin-top:14px">Setup</h3><ol class="setup"><li>In your Apps Script project, paste the new CRM script over the whole crm file and save.</li><li>Deploy > Manage deployments > Edit > Version: New version > Deploy.</li><li>Press Check Apps Script below. It should say Up to date.</li></ol>';
  o+='<button class="btn alt" data-act="ping"'+(st.busy==='ping'?' disabled':'')+'>'+(st.busy==='ping'?'Checking…':'Check Apps Script')+'</button>'+(st.pingMsg?'<p class="msg '+st.pingOk+'">'+h(st.pingMsg)+'</p>':'');
  if(Q.length)o+='<div class="divider"></div><h3 style="margin-top:14px">Waiting changes</h3><p class="note" style="margin-left:0">'+plural(Q.length,'change')+' on this device not in the Sheet yet'+(Q.some(function(x){return x.block})?': '+h(Q.filter(function(x){return x.block})[0].block):'.')+'</p><div class="btns"><button class="btn alt" data-act="qretry">Try again</button><button class="btn danger" data-act="qdiscard">Discard them</button></div>';
- return o+'<p class="ver" translate="no">CRM v3</p>'+(st.diag?'<p class="diag" translate="no">'+h(st.diag)+'</p>':'')};
+ return o+'<p class="ver" translate="no">Closer</p>'+(st.diag?'<p class="diag" translate="no">'+h(st.diag)+'</p>':'')};
 function syncSt(){if(!SH)return;var p=person(SH.st.id);if(p){SH.st.next=String(p.nextAction||'');SH.st.nd=pd(p.nextDate)}}
 /* one muted line at the bottom of Settings, to check a real phone from a screenshot: the web view's height against the
    screen's, the home indicator inset (env(safe-area-inset-bottom) read off a hidden probe), and home-screen app or browser */
@@ -546,7 +546,7 @@ var ACT={
   var st=SH.st;if(!connected()){st.pingMsg=why(new Error('nosync'));st.pingOk='bad';drawSheet();return}
   st.busy='ping';st.pingMsg='';drawSheet();
   scriptVersion(M.people[0]?String(M.people[0].id):'x').then(function(v){
-   st.pingMsg=v>=DRAG_VER?'Up to date (version '+v+'). The CRM app can save to your Sheet, drag and drop included.':
+   st.pingMsg=v>=DRAG_VER?'Up to date (version '+v+'). Closer can save to your Sheet, drag and drop included.':
     v>=3?'Version '+v+'. Saving works, but drag and drop on the Pipeline needs version '+DRAG_VER+'. Follow the 3 steps above.':
     'Needs the CRM update (version '+DRAG_VER+'). Follow the 3 steps above.';
    st.pingOk=v>=DRAG_VER?'ok':'bad';if(v>=3&&Q.some(function(x){return x.block}))retryBlocked()},

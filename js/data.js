@@ -11,7 +11,7 @@ var D={base:null,at:0,err:'',warn:'',loading:0,offline:0,teamErr:'',teamWait:1,r
 var Q=[];
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 var FULLTOLD=0;
-function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){if(!FULLTOLD){FULLTOLD=1;toast('This device has no room to keep a copy of your CRM. It still works, but it will not open offline.')}return false}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){if(!FULLTOLD){FULLTOLD=1;toast('This device has no room to keep a copy of your people. It still works, but it will not open offline.')}return false}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 
 /* Connection: crm-cfg, or the Library or HQ link on this same site (same {url, token} shape) */
@@ -48,7 +48,7 @@ function isNet(e){return !!e&&!e.api&&e.name==='TypeError'}
 function why(e){
  var m=String(e&&e.message||e);
  if(isOld(e))return NEEDS_UPDATE;
- if(m==='nosync')return 'The CRM is not connected to your Google Sheet yet. Open Settings and connect it, because your people come through it.';
+ if(m==='nosync')return 'Closer is not connected to your Google Sheet yet. Open Settings and connect it, because your people come through it.';
  if(m==='token')return (e&&e.msg)||'The secret code does not match the one in your Apps Script, so it refused. Check the code in Settings.';
  if(m==='stale')return 'Someone changed that tab while you were editing. Try again.';
  if(m==='empty-refused')return 'Apps Script refused to save an empty list.';
