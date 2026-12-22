@@ -31,7 +31,7 @@ Colour carries meaning, never decoration:
 - **Stage spectrum = where a person is.** New lavender, Talking sky, Presented teal, Closed orange, Builders indigo, Not now slate. The same colours appear on chips, pipeline columns, the funnel strip and stage moves.
 - **Status = urgency.** Overdue/stalled red, due amber, fine teal; always paired with words, never colour alone.
 
-The one memorable thing: the Today **readout** (this month's numbers plus a segmented bar that shows what today's power hour is made of, with a legend you can tap to jump).
+The one memorable thing: the Today **readout** (this month's numbers plus a segmented bar that shows what today's power hour is made of, with a legend you can tap to show one category).
 
 ## Tokens (light; dark mirrors them in `@media (prefers-color-scheme: dark)`)
 
@@ -76,4 +76,5 @@ Motion: 160-240 ms, ease-out (`cubic-bezier(.2,.8,.2,1)`); sheets rise, toasts s
 6. Long names wrap (two lines max) instead of being cut beside a chip.
 7. Every message, error and empty state from the app stays; empty states say what to do next.
 8. Numbers: tabular figures; money always through `fmtRp` (Intl, id-ID, IDR).
-9. Sentence case for headings and buttons (AJ's apps' voice), "…" for loading text.
+9. Contact again later: the three month buttons save in one tap and show the real date; the reason is optional (stored `other` reads "Not a fit / other").
+10. Sentence case for headings and buttons (AJ's apps' voice), "…" for loading text.

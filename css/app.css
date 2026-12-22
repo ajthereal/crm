@@ -132,8 +132,11 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 @media (max-width:767.98px) and (hover:hover){#nav button[aria-current="page"]:hover{color:var(--pill-on-ink)}}
 
 /* ---------- header ---------- */
-.hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
-.hd>div:first-child{min-width:0}
+/* title and buttons on one row; the date and updated line spans the full width under them */
+.hd{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:12px;margin-bottom:8px}
+.hd>div:first-child{display:contents}
+.hd h1{grid-area:1/1;min-width:0}
+.hd .sub{grid-area:2/1/auto/-1}
 .sub{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:8px 0 0;color:var(--ink-2);font-size:14px}
 .sub>span:not(.upd){color:var(--ink);font-weight:500}
 .upd{display:inline-flex;align-items:center;gap:6px}
@@ -142,7 +145,7 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .upd.busy::before{background:var(--tint);animation:pulse 1s ease-in-out infinite}
 .upd.bad::before{background:var(--crit)}
 @keyframes pulse{50%{opacity:.25}}
-.hda{display:flex;gap:8px;align-items:center;flex:none}
+.hda{grid-area:1/2;display:flex;gap:8px;align-items:center;flex:none}
 .ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);transition:background-color .16s var(--ease),transform .16s var(--ease)}
 .ib:active{transform:scale(.94)}
 .ib:disabled{opacity:.35;cursor:default;transform:none}
@@ -152,6 +155,9 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .pillb:active{background:var(--primary-press)}
 @media (hover:hover){.ib:not(:disabled):hover{background:var(--sunken)}.pillb:hover{background:var(--primary-press)}}
 @media (max-width:400px){h1{font-size:30px}.hda{gap:6px}.pillb{padding:0 12px 0 10px}}
+
+/* 320px: the longest title and the three buttons still fit side by side (the Order button shows its plus only) */
+@media (max-width:359px){h1{font-size:26px}.pillb{width:44px;padding:0;gap:0;font-size:0;justify-content:center}}
 
 .banner{display:flex;gap:12px;align-items:flex-start;margin:12px 0;padding:14px 16px;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:14px;line-height:1.45}
 .banner::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--tint)}
@@ -179,12 +185,16 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .mixh span{color:var(--ink-2);font-size:14px}
 .mix{display:flex;gap:3px;height:12px;margin:12px 0 4px}
 .mix i{display:block;border-radius:4px;min-width:6px;background:var(--c,var(--slate))}
-.legend{display:flex;flex-wrap:wrap;gap:0 2px;margin:4px -8px 0}
-.legend button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 8px;border-radius:12px;font-size:14px;color:var(--ink-2);transition:background-color .16s var(--ease)}
-.legend button::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--c,var(--slate))}
+/* iPhone: one row that scrolls sideways and bleeds to the card edge; from 768px it wraps */
+.legend{display:flex;gap:2px;margin:4px -16px 0;padding:0 8px;overflow-x:auto;scrollbar-width:none}
+.legend::-webkit-scrollbar{display:none}
+@media (min-width:768px){.legend{flex-wrap:wrap;gap:0 2px;margin:4px -8px 0;padding:0;overflow:visible}}
+.legend button{flex:none;white-space:nowrap;justify-content:center;min-width:44px;outline-offset:-2px;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 8px;border-radius:12px;font-size:14px;color:var(--ink-2);transition:background-color .16s var(--ease)}
+.legend button[aria-pressed="true"]{background:var(--tint-bg);box-shadow:inset 0 0 0 1.5px var(--tint);color:var(--ink);font-weight:600}
+.legend button[class]::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--c,var(--slate))}
 .legend button:active{background:var(--sunken)}
 .legend b{color:var(--ink);font-weight:600}
-@media (hover:hover){.legend button:hover{background:var(--sunken);color:var(--ink)}}
+@media (hover:hover){.legend button:not([aria-pressed="true"]):hover{background:var(--sunken);color:var(--ink)}}
 .k-hot{--c:var(--accent)}.k-overdue{--c:var(--crit)}.k-today{--c:var(--warn)}.k-stalled{--c:var(--lav)}.k-reorder{--c:var(--ok)}.k-retry{--c:var(--slate)}.k-new{--c:var(--sky)}.k-msg{--c:var(--indigo)}
 
 /* ---------- sections and person cards ---------- */
@@ -196,7 +206,7 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .cat.first{margin-top:16px}
 .list{display:grid;gap:10px}
 @container main (min-width:640px){.list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.pc{background:var(--surface);border-radius:20px;box-shadow:inset 0 0 0 1px var(--line);padding:6px 8px 10px;min-width:0;display:flex;flex-direction:column}
+.pc{background:var(--surface);border-radius:20px;box-shadow:inset 0 0 0 1px var(--line);padding:6px 8px 10px;min-width:0;display:flex;flex-direction:column;container:pc/inline-size}
 .pc-main{display:block;width:100%;min-height:44px;padding:8px 8px 4px;border-radius:14px;transition:background-color .16s var(--ease)}
 .pc-main:active{background:var(--sunken)}
 @media (hover:hover){.pc-main:hover{background:var(--sunken)}}
@@ -210,9 +220,14 @@ h3{font-weight:600;font-size:17px;line-height:1.25}
 .ab{min-height:44px;padding:0 14px 0 12px;border-radius:99px;background:var(--sunken);font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:background-color .16s var(--ease),transform .16s var(--ease)}
 .ab:active{transform:scale(.97)}
 .ab.green{color:var(--ok-ink);background:var(--ok-bg)}
+.ab.ico{width:44px;padding:0;justify-content:center;flex:none}
 .ab.done{margin-left:auto;background:var(--primary);color:var(--on-primary);padding:0 18px 0 14px}
 .ab.done:active{background:var(--primary-press)}
 @media (hover:hover){.ab:hover{background:var(--line)}.ab.green:hover{background:var(--ok-bg);filter:brightness(.96)}.ab.done:hover{background:var(--primary-press)}}
+/* narrow card with both WhatsApp and Instagram: Instagram is icon only, so Done stays on the same row */
+@container pc (max-width:420px){.ab.ig2 .lbl2{display:none}.ab.ig2{width:44px;padding:0;justify-content:center}}
+/* a phone card fits WhatsApp, Instagram, later and Done on one row from 375px wide */
+@container pc (max-width:350px){.pc-acts{gap:6px;padding-left:4px}.pc-acts .ab.done{padding:0 14px 0 12px}}
 .more{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:12px;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);color:var(--tint);font-weight:600;font-size:15px}
 .more:active{background:var(--sunken)}
 @media (hover:hover){.more:hover{background:var(--sunken)}}
@@ -400,6 +415,9 @@ input[type=date].inp::-webkit-date-and-time-value{text-align:left}
 @media (hover:hover){.btn:not(:disabled):hover{background:var(--primary-press)}.btn.alt:not(:disabled):hover{background:var(--line)}.btn.danger:not(:disabled):hover{background:var(--crit-bg);filter:brightness(.97)}}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .btns .btn{margin-top:0;flex:1 1 150px}
+.btns .btn.long{flex-basis:210px}
+.rest{display:grid;gap:10px;margin-top:22px}
+.rest .btn{margin:0;justify-content:space-between;min-height:56px;padding:0 24px}
 .tog{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;width:100%;padding:6px 2px;font-weight:500;font-size:16px;text-align:left}
 .tog+.tog{box-shadow:inset 0 1px 0 var(--line)}
 .tog i{width:51px;height:31px;border-radius:31px;background:var(--line-2);position:relative;flex:none;transition:background-color .2s var(--ease)}

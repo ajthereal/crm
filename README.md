@@ -4,10 +4,12 @@ A small CRM web app for AJ's Success Together work, for iPhone and iPad (Safari,
 
 Four screens:
 
-- **Today**: the power hour. One ranked list: hot deals, overdue follow-ups, due today, stalled people, reorders due, Not Now people to try again, and new names never contacted. Done logs what happened, the next step and the date in one sheet.
-- **Pipeline**: this month only, two tracks. Customers (New, Talking, Presented, Closed this month) and Builders (Warming Partner, Partner this month). Hold a card (or drag it with a trackpad) and drop it on another column, or on iPhone on a column button at the top, to change the stage; Presented and Closed ask which stage. Needs the crm file version 4.
+- **Today**: the power hour. One ranked list: hot deals, overdue follow-ups, due today, stalled people, reorders due, Not Now people to try again, and new names never contacted. Done logs what happened, the next step and the date in one sheet. Someone who says no, or is not a fit, goes back into the pool from the clock button on their card (also in their person sheet, or Done > Not now): pick 1, 2 or 3 months, the reason is optional. They are hidden from Today until then and come back under Try again.
+- **Pipeline**: this month only, two tracks. Customers (New, Talking, Presented, Closed this month) and Builders (Warming Partner, Partner this month). Under New, "coming back later" lists the Not Now people and their dates. Hold a card (or drag it with a trackpad) and drop it on another column, or on iPhone on a column button at the top, to change the stage; Presented and Closed ask which stage. Needs the crm file version 4.
 - **Customers**: everyone who is a customer or has ordered, grouped by reorder timing (Due, Slipping, Lapsed, Active, No order date) plus VIP. Log an order from any row or from + Order.
 - **Scoreboard**: GSV this month against the GSV target (from HQ's team volume update, with its as-of date), closes against the closes target, chats, presentations, new names, builders, orders, revenue, GV, stage moves and closes by source, for any month. Settings (gear) holds targets, goals, sources, the connection and the Apps Script check.
+
+A link ending in `#p=<person id>` (URL encoded) opens that person's sheet, from the copy on the device or after the next read of the Sheet.
 
 ## Data
 
@@ -22,7 +24,7 @@ Everything is in the HQ Data Google Sheet, through the same Apps Script web app 
 | crmcfg | settings as `key`, `value` rows (GSV target, targets, goals, sources, reorder window) |
 | teamdata | read only: GSV = the last `tov` row with scope `personal` for the month; as-of date = latest `snap` row of PT. ALVACY HANA UTAMA (or `pv` asof, or the tov note's date). If it can't be read, the ring says so and the rest works. |
 
-The app never rewrites the people tab. Its writes are single changes the Apps Script checks: `move` and `no` (already live; `move` with `free:true` is drag and drop, any stage but Not Now, HQ secret code only, crm 4), plus `set` (next step, next date, last contact, source, hot, waiting, phone, Instagram) and `order` (one purchases row, sent twice is saved once) from the new crm file. Settings rewrite only the small crmcfg tab, and only if nobody changed it since it was read.
+The app never rewrites the people tab. Its writes are single changes the Apps Script checks: `move` and `no` (already live; `move` with `free:true` is drag and drop, any stage but Not Now, HQ secret code only, crm 4), plus `set` (next step, next date, last contact, source, hot, waiting, Not Now reason, phone, Instagram) and `order` (one purchases row, sent twice is saved once) from the new crm file. Settings rewrite only the small crmcfg tab, and only if nobody changed it since it was read.
 
 The last good read is kept on the device, so the app opens at once and offline. Changes made offline wait on the device and go to the Sheet when the connection is back. Anything that fails says why.
 

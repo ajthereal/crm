@@ -2,7 +2,7 @@
    Rendering and taps only; the numbers come from logic.js, the Sheet from data.js. */
 'use strict';
 var UI=Object.assign({tab:'today',track:'cust',cg:'due'},lsGet(K.ui,{}));
-UI.ym='';UI.showAll=false;UI.showOlder=false;UI.colAll={};UI.method={};UI.pcol='';
+UI.ym='';UI.phc='';UI.showAll=false;UI.showOlder=false;UI.showLater=false;UI.colAll={};UI.method={};UI.pcol='';
 var M=null,TODAY='';
 var TABN=[['today','Today','today'],['pipeline','Pipeline','pipeline'],['customers','Customers','customers'],['score','Scoreboard','score']];
 var CAT={msg:'Messaged today',hot:'Hot deals',overdue:'Overdue',today:'Due today',stalled:'Stalled',reorder:'Reorder due',retry:'Try again',new:'New names'};
@@ -10,6 +10,7 @@ var OUTC=[WAIT_CHOICE,'Replied','No reply','Meeting set','Presented','Said yes',
 var WHEN=[[1,'Tomorrow'],[3,'3 days'],[7,'1 week'],[14,'2 weeks'],[30,'1 month']];
 var DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 var COLCAP=25;
+var LEGX=0; /* the legend's sideways scroll, kept across redraws */
 
 /* ---------- small helpers ---------- */
 function h(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -23,6 +24,7 @@ var IC={
  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
  chat:'<path d="M4 20l1.3-3.8A8 8 0 1 1 8 19z"/>',
  insta:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".7" fill="currentColor"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
  x:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',arrow:'<path d="M5 12h13M13 7l5 5-5 5"/>'};
 function ic(n,s){s=s||22;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC[n]+'</svg>'}
 var TT=0;function toast(m){var t=document.getElementById('toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(TT);TT=setTimeout(function(){t.classList.remove('on')},Math.min(9000,2600+m.length*45))}
@@ -36,7 +38,7 @@ function stCls(st){return {'Relationship':'s-talk','Prospect':'s-pres','Closing'
 function stChip(st){return st?'<span class="chip '+stCls(st)+'">'+h(st)+'</span>':''}
 function pname(p){return '<span class="pname" translate="no">'+h(nameOf(p))+'</span>'}
 function pid(a){return a.getAttribute('data-id')||''}
-function saveUI(){lsSet(K.ui,{tab:UI.tab,track:UI.track,cg:UI.cg})}
+function saveUI(){lsSet(K.ui,{tab:UI.tab,track:UI.track,cg:UI.cg,dragged:UI.dragged})}
 function person(id){return M&&M.byId[id]||null}
 /* on iPhone (below 768px) #main scrolls and the page does not (see the shell in app.css); on iPad the window scrolls */
 var PHONE=window.matchMedia?matchMedia('(max-width:767.98px)'):null;
@@ -45,7 +47,7 @@ function scrollTop0(){var el=scroller();if(el)el.scrollTop=0;else window.scrollT
 
 /* ---------- data to screen ---------- */
 function rebuild(){TODAY=todayIn();M=model(viewTabs(TODAY),TODAY)}
-function onData(){rebuild();render();if(SH&&(SH.kind==='person'||SH.kind==='source')){var a=document.activeElement;if(!(a&&SH.el.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName)))drawSheet()}}
+function onData(){rebuild();render();if(SH&&(SH.kind==='person'||SH.kind==='source')){var a=document.activeElement;if(!(a&&SH.el.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName)))drawSheet()}openLink()}
 function refresh(quiet){
  if(!connected()){openSheet('settings');return Promise.resolve()}
  D.loading=1;render();
@@ -59,7 +61,9 @@ function render(){
  nav.innerHTML='<div class="brand mark" translate="no">'+MARK+'<span>CRM</span></div>'+TABN.map(function(t){return '<button data-act="tab" data-v="'+t[0]+'"'+(UI.tab===t[0]?' aria-current="page"':'')+'>'+ic(t[2],22)+'<span>'+t[1]+'</span></button>'}).join('')+
   '<div class="foot">'+updTag()+'</div>';
  var f={today:renderToday,pipeline:renderPipeline,customers:renderCustomers,score:renderScore}[UI.tab]||renderToday;
- main.innerHTML=f()}
+ var lg=main.querySelector('.legend');if(lg)LEGX=lg.scrollLeft;
+ main.innerHTML=f();
+ lg=main.querySelector('.legend');if(lg)lg.scrollLeft=LEGX}
 function header(title,sub,extra){
  return '<header class="hd"><div><h1>'+h(title)+'</h1><p class="sub">'+(sub?'<span>'+h(sub)+'</span>':'')+updTag()+'</p></div><div class="hda">'+(extra||'')+
   '<button class="ib" data-act="search" aria-label="Search people">'+ic('search',20)+'</button>'+
@@ -76,7 +80,7 @@ function banners(){
 function contactBtns(p){
  var wa=waUrl(p),ig=igUrl(p),id=h(p.id),o='';
  if(wa)o+='<a class="ab green" href="'+h(wa)+'" target="_blank" rel="noopener" data-m="whatsapp" data-id="'+id+'">'+ic('chat',16)+'WhatsApp</a>';
- if(ig)o+='<a class="ab" href="'+h(ig)+'" target="_blank" rel="noopener" data-m="instagram" data-id="'+id+'">'+ic('insta',16)+'Instagram</a>';
+ if(ig)o+='<a class="ab'+(wa?' ig2':'')+'" href="'+h(ig)+'" target="_blank" rel="noopener" data-m="instagram" data-id="'+id+'" aria-label="Instagram, '+h(nameOf(p))+'">'+ic('insta',16)+'<span class="lbl2">Instagram</span></a>';
  if(!wa&&!ig)o+='<button class="ab" data-act="contact" data-id="'+id+'" aria-label="Add phone or Instagram for '+h(nameOf(p))+'">'+ic('plus',16)+'Add phone or IG</button>';
  return o}
 function emptyCard(t,line,btn){return '<div class="empty"><b>'+h(t)+'</b>'+h(line)+(btn||'')+'</div>'}
@@ -89,31 +93,35 @@ function noData(){
 /* ---------- Today ---------- */
 var CATK=['msg','hot','overdue','today','stalled','reorder','retry','new'];
 function renderToday(){
- var s=todayStats(M),list=powerHour(M),ph=phShown(list,M.cfg,UI.showAll),cap=ph.cap,shown=ph.shown;
+ var s=todayStats(M),list=powerHour(M);
  var o=header('Today',longDate(TODAY));
  /* GSV this month, the same number and target as the Scoreboard ring (teamdata tab) */
  var g=gsvCell(s.gsv,s.gsvTarget,D.teamErr,D.teamWait&&D.loading,s.settle);
  o+='<section class="readout" aria-label="Your numbers"><div class="figs">'+
-  '<div class="fig"><b>'+s.chatsToday+'</b><span>chats today</span></div>'+
-  '<div class="fig"><b>'+s.presentations+'</b><span>presented this month</span></div>'+
+  '<div class="fig"><b>'+s.chatsToday+'</b><span>Chats today</span></div>'+
+  '<div class="fig"><b>'+s.presentations+'</b><span>Presented this month</span></div>'+
   '<div class="fig'+(g.win?' win':'')+'"><b>'+h(g.big)+'</b><span>'+h(g.label)+'</span><span class="meter" aria-hidden="true"><i style="width:'+g.pct+'%"></i></span></div></div>';
  var nd=noData();
  if(nd||!list.length){o+='</section><div class="sec"><h2>Power hour</h2></div>';
   return o+(nd||emptyCard('Nothing due today. Nice.','Everyone has a next step in the future. Add new names to keep the pipeline full.'))}
  var cnt={};list.forEach(function(x){cnt[x.cat]=(cnt[x.cat]||0)+1});
  var cats=CATK.filter(function(k){return cnt[k]}).concat(Object.keys(cnt).filter(function(k){return CATK.indexOf(k)<0}));
- o+='<div class="mixw"><div class="mixh"><h2>Power hour</h2><span>'+(list.length>cap&&!UI.showAll?cap+' of '+list.length:plural(list.length,'person'))+'</span></div>'+
+ /* legend filter: one category (UI.phc) or all; a category that has emptied falls back to All */
+ if(UI.phc&&!cnt[UI.phc]){UI.phc='';UI.showAll=false}
+ var view=UI.phc?list.filter(function(x){return x.cat===UI.phc}):list,ph=phShown(view,M.cfg,UI.showAll),cap=ph.cap,shown=ph.shown;
+ var leg=function(k,label,n){return '<button'+(k?' class="k-'+h(k)+'"':'')+' data-act="phc" data-v="'+h(k)+'" aria-pressed="'+(UI.phc===k)+'">'+h(label)+' <b>'+n+'</b></button>'};
+ o+='<div class="mixw"><div class="mixh"><h2>Power hour</h2><span>'+(view.length>cap&&!UI.showAll?cap+' of '+view.length:view.length+(view.length===1?' person':' people'))+'</span></div>'+
   '<div class="mix" role="img" aria-label="'+h(cats.map(function(k){return cnt[k]+' '+(CAT[k]||k).toLowerCase()}).join(', '))+'">'+cats.map(function(k){return '<i class="k-'+h(k)+'" style="flex:'+cnt[k]+'"></i>'}).join('')+'</div>'+
-  '<div class="legend">'+cats.map(function(k){return '<button class="k-'+h(k)+'" data-act="jump" data-v="'+h(k)+'">'+h(CAT[k]||k)+' <b>'+cnt[k]+'</b></button>'}).join('')+'</div></div></section>';
+  '<div class="legend" role="group" aria-label="Show">'+leg('','All',list.length)+cats.map(function(k){return leg(k,CAT[k]||k,cnt[k])}).join('')+'</div></div></section>';
  var last='';
  shown.forEach(function(x){if(x.cat!==last){var n=shown.filter(function(y){return y.cat===x.cat}).length;
-  o+=(last?'</div>':'')+'<h3 class="cat k-'+h(x.cat)+(last?'':' first')+'" id="cat-'+h(x.cat)+'" tabindex="-1">'+h(CAT[x.cat]||x.cat)+' <em>'+(n<cnt[x.cat]?n+' of '+cnt[x.cat]:n)+'</em></h3><div class="list">';last=x.cat}o+=pcard(x)});
+  o+=(last?'</div>':'')+'<h3 class="cat k-'+h(x.cat)+(last?'':' first')+'">'+h(CAT[x.cat]||x.cat)+' <em>'+(n<cnt[x.cat]?n+' of '+cnt[x.cat]:n)+'</em></h3><div class="list">';last=x.cat}o+=pcard(x)});
  o+='</div>';
- if(list.length>cap)o+='<button class="more" data-act="showall">'+(UI.showAll?'Show fewer':'Show all '+list.length)+'</button>';
+ if(view.length>cap)o+='<button class="more" data-act="showall">'+(UI.showAll?'Show fewer':'Show all '+view.length)+'</button>';
  return o}
 function pcard(x){var p=x.p,id=h(p.id);
  return '<article class="pc"><button class="pc-main" data-act="person" data-id="'+id+'"><span class="pc-top">'+pname(p)+stChip(p.stage)+'</span><span class="why '+x.tone+'">'+h(x.why)+'</span></button>'+
-  '<div class="pc-acts">'+contactBtns(p)+'<button class="ab done" data-act="done" data-id="'+id+'" aria-label="Done with '+h(nameOf(p))+'">'+ic('check',16)+'Done</button></div></article>'}
+  '<div class="pc-acts">'+contactBtns(p)+'<button class="ab ico" data-act="rest" data-id="'+id+'" aria-label="Contact '+h(nameOf(p))+' later">'+ic('clock',18)+'</button><button class="ab done" data-act="done" data-id="'+id+'" aria-label="Done with '+h(nameOf(p))+'">'+ic('check',16)+'Done</button></div></article>'}
 
 /* ---------- Pipeline ---------- */
 function mini(p,line,tn,chip){return '<button class="mini" data-act="person" data-id="'+h(p.id)+'"><span class="pc-top">'+pname(p)+(chip?stChip(p.stage):'')+'</span><span class="why '+(tn||'')+'">'+h(line)+'</span></button>'}
@@ -126,11 +134,13 @@ function col(k,title,n,sub,body,after,emptyTxt){return '<section class="col p-'+
  (body?'<div class="stack">'+body+'</div>':'<div class="empty">'+h(emptyTxt||'No one here yet.')+'</div>')+(after||'')+'</section>'}
 function funnel(items){if(!items.some(function(x){return x[0]===UI.pcol}))UI.pcol=items[0][0];
  return '<div class="funnel" role="group" aria-label="Column" style="--n:'+items.length+'">'+items.map(function(x){return '<button class="p-'+x[0]+'" data-act="pcol" data-v="'+x[0]+'" aria-pressed="'+(UI.pcol===x[0])+'"><b>'+x[2]+'</b><span>'+h(x[1])+'</span></button>'}).join('')+'</div>'}
+/* "Jan 22"; the year only when it is far enough off to be unclear */
+function backDate(iso){return fmtD(iso,iso>addM(TODAY,11)?TODAY:'')}
 function openMini(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),false)}
 function renderPipeline(){
  var P=pipeline(M),c=P.cust,b=P.build;
  var o=header('Pipeline',monthName(P.ym));
- o+='<p class="note dnd-hint">Hold a card, then drag it to another column'+(PHONE&&PHONE.matches?' or onto a column button at the top':'')+' to change the stage.</p>';
+ if(!UI.dragged)o+='<p class="note dnd-hint">Hold a card, then drag it to another column'+(PHONE&&PHONE.matches?' or onto a column button at the top':'')+' to change the stage.</p>';
  o+='<div class="segc" role="group" aria-label="Track"><button data-act="track" data-v="cust" aria-pressed="'+(UI.track==='cust')+'">Customers <em>'+c.closed.length+'</em></button><button data-act="track" data-v="build" aria-pressed="'+(UI.track==='build')+'">Builders <em>'+b.partners.length+'</em></button></div>';
  var nd=noData();if(nd)return o+nd;
  if(UI.track==='build'){
@@ -143,9 +153,11 @@ function renderPipeline(){
  var newBody=c.newNames.length?capList('new',c.newNames,function(p){return mini(p,'Added '+fmtD(pd(p.added),TODAY)+(pd(p.lastContact)?'':' · not contacted'),tone(p,TODAY))}):'',newAfter='';
  if(c.older.length){newAfter+='<button class="linkb" data-act="older">'+(UI.showOlder?'Hide older names':'+'+c.older.length+' older names')+'</button>';
   if(UI.showOlder)newAfter+='<div class="stack">'+capList('older',c.older,openMini)+'</div>'}
+ if(c.later.length){newAfter+='<button class="linkb" data-act="later">'+(UI.showLater?'Hide coming back later':c.later.length+' coming back later')+'</button>';
+  if(UI.showLater)newAfter+='<div class="stack">'+capList('later',c.later,function(p){var r=reasonLabel(p.noReason);return mini(p,'Back '+backDate(pd(p.nextDate))+(r?' · '+r:''),'')})+'</div>'}
  o+=funnel([['new','New',c.newNames.length],['talk','Talking',c.talking.length],['pres','Presented',c.presented.length],['closed','Closed',c.closed.length]]);
  o+='<div class="cols" style="--n:4">'+
-  col('new','New',c.newNames.length,'added this month',newBody,newAfter,'No new names added this month yet.')+
+  col('new','New',c.newNames.length,'added this month · '+P.newToday+' today',newBody,newAfter,'No new names added this month yet.')+
   col('talk','Talking',c.talking.length,'Relationship',c.talking.length?capList('talk',c.talking,openMini):'')+
   col('pres','Presented',c.presented.length,'Prospect and Closing',c.presented.length?capList('pres',c.presented,function(p){return mini(p,nextLine(p,TODAY),tone(p,TODAY),true)}):'')+
   col('closed','Closed this month',c.closed.length,'',c.closed.map(function(x){return mini(x.p,(x.via==='order'?'First order ':'Closed ')+fmtD(x.date,TODAY)+(x.to?' · '+x.to:''),'ok')}).join(''),
@@ -199,8 +211,8 @@ function renderScore(){
  else{head='No GSV yet for this month.';sub='It comes from your team volume update in HQ.'+(left&&UI.ym===cur?' '+left:'')}
  o+='<div class="sgrid"><section class="panel ringcard'+(hit?' hit':'')+'"><div class="ring" role="img" aria-label="'+(has?h(big)+' of '+h(fmtN(tg))+' GSV':'No GSV for this month')+(tickLab?'. '+h(tickLab):'')+'"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="bgc" cx="70" cy="70" r="60" fill="none" stroke-width="12"/><circle class="fgc" cx="70" cy="70" r="60" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+C.toFixed(2)+'" stroke-dashoffset="'+(C*(1-f)).toFixed(2)+'"'+(f>0?'':' style="opacity:0"')+'/>'+tick+'</svg>'+
   '<div class="lab" aria-hidden="true"><b class="'+bc.trim()+'">'+(has?h(big):'–')+'</b><span>of '+h(fmtN(tg))+' GSV</span></div></div><div><h2>'+h(head)+'</h2>'+(sub?'<p>'+h(sub)+'</p>':'')+'</div></section>'+
-  '<section class="panel goals" aria-label="Goals">'+metric('closes',s.closeCount,s.closeTarget)+metric('chats logged',s.chats,s.chatsGoal)+metric('presentations',s.presentations,s.presentationsGoal)+metric('new names',s.newNames,s.newNamesGoal)+metric('builders',s.builders,s.builderTarget)+'</section>'+
-  '<section class="panel figrow" aria-label="Orders"><div class="fig"><b>'+s.orders+'</b><span>orders</span></div><div class="fig"><b>'+h(fmtRp(s.revenue))+'</b><span>revenue</span></div><div class="fig"><b>'+Math.round(s.gv)+'</b><span>GV</span></div></section></div>';
+  '<section class="panel goals" aria-label="Goals">'+metric('Closes',s.closeCount,s.closeTarget)+metric('Chats logged',s.chats,s.chatsGoal)+metric('Presentations',s.presentations,s.presentationsGoal)+metric('New names',s.newNames,s.newNamesGoal)+metric('Builders',s.builders,s.builderTarget)+'</section>'+
+  '<section class="panel figrow" aria-label="Orders"><div class="fig"><b>'+s.orders+'</b><span>Orders</span></div><div class="fig"><b>'+h(fmtRp(s.revenue))+'</b><span>Revenue</span></div><div class="fig"><b>'+Math.round(s.gv)+'</b><span>GV</span></div></section></div>';
  o+='<div class="split"><div><div class="sec"><h2>Stage moves</h2></div><div class="panel conv"><div>'+step('New','new','Talking','talk')+'<b>'+s.conv.newTalk+'</b></div><div>'+step('Talking','talk','Presented','pres')+'<b>'+s.conv.talkPres+'</b></div><div>'+step('Presented','pres','Closed','closed')+'<b>'+s.conv.presClosed+'</b></div><div><span class="stp"><i style="--c:var(--slate)"></i>Said no</span><b>'+s.conv.saidNo+'</b></div></div></div>';
  o+='<div><div class="sec"><h2>Closes by source</h2><span>Tap a name to set where they came from</span></div><div class="panel">'+(s.bySource.length?s.bySource.map(function(g){
   return '<div class="srcg"><h3>'+h(g.source)+' <em>'+g.list.length+'</em></h3><div class="chips">'+g.list.map(function(x){return '<button class="tc" data-act="source" data-id="'+h(x.id)+'" translate="no">'+h(nameOf(x.p))+'</button>'}).join('')+'</div></div>'}).join(''):'<div class="empty">No closes in this month.</div>')+'</div></div></div>';
@@ -236,7 +248,7 @@ SHEETS.done=function(st){
  o+=fld('What happened','<div class="chips">'+OUTC.map(function(r){return chipBtn('result',r,r,st.result===r,r==='Not now'?'danger':'')}).join('')+'</div>');
  if((st.result==='Said yes'||st.result==='Presented')&&ups.length)o+=fld('Move them up?','<div class="chips">'+chipBtn('move','','Stay in '+p.stage,!st.move)+ups.map(function(u){return chipBtn('move',u,'Move to '+u,st.move===u)}).join('')+'</div>');
  if(st.result==='Not now'){
-  o+=fld('Why not now?','<div class="chips">'+REASONS.map(function(r){return chipBtn('reason',r,r.charAt(0).toUpperCase()+r.slice(1),st.reason===r)}).join('')+'</div><p class="note">They move to Not now and come back on Today in 3 months.</p>')}
+  o+=fld('Why not now? (optional)',reasonChips(st))+fld('Contact again in','<div class="chips">'+[1,2,3].map(function(n){return chipBtn('months',String(n),plural(n,'month'),st.months===String(n))}).join('')+'</div>'+restNote(addM(TODAY,+st.months)))}
  o+=fld('Note (optional)','<textarea class="inp" data-k="note" rows="2" placeholder="What did they say?">'+h(st.note||'')+'</textarea>');
  if(st.result===WAIT_CHOICE)o+='<p class="note">They\'ll come back to Today in 2 days, or sooner if you change it.</p>';
  else if(st.result!=='Not now'){
@@ -246,6 +258,16 @@ SHEETS.done=function(st){
    '<p class="note">'+(st.nd?'Next contact '+h(longDate(st.nd))+'.':'No date picked: next contact '+h(fmtD(dflt,TODAY))+'.')+'</p>')}
  if(st.result==='Ordered')o+='<p class="note">After saving, the order form opens.</p>';
  return o+'<button class="btn" data-act="doneSave">'+(st.result==='Ordered'?'Save and log the order':'Save')+'</button>'};
+function reasonChips(st){return '<div class="chips">'+REASONS.map(function(r){return chipBtn('reason',r,reasonLabel(r),st.reason===r)}).join('')+'</div>'}
+function restNote(d){return '<p class="note">Hidden from Today until '+(d?h(backDate(d)):'then')+'. Comes back under Try again.</p>'}
+/* contact again later: queue the ops from logic.js, with one toast for the pair */
+function restPerson(p,months,reason){enqueueChain(restOps(p,months,reason,TODAY),nameOf(p)+' comes back '+backDate(addM(TODAY,months)))}
+SHEETS.rest=function(st){
+ var p=person(st.id);if(!p)return null;var nd=pd(p.nextDate);
+ var o='<h2 id="shT">Contact '+h(nameOf(p))+' later</h2><p class="lead">'+stChip(p.stage)+(p.stage==='Not Now'&&nd>TODAY?' Now back '+h(backDate(nd)):'')+'</p>';
+ o+=fld('Why? (optional)',reasonChips(st));
+ o+='<div class="rest">'+[1,2,3].map(function(n){return '<button class="btn" data-act="restGo" data-v="'+n+'"><span>In '+plural(n,'month')+'</span><span>'+h(backDate(addM(TODAY,n)))+'</span></button>'}).join('')+'</div>';
+ return o+restNote('')};
 function defaultNext(p){var nd=pd(p.nextDate);return nd&&nd>TODAY?nd:addD(TODAY,CAD[p.stage]||14)}
 
 SHEETS.person=function(st){
@@ -258,15 +280,14 @@ SHEETS.person=function(st){
   '<p class="note why '+tone(p,TODAY)+'">'+h(nextLine(p,TODAY))+'</p>';
  o+='<div class="fld"><button class="tog" data-act="pflag" data-f="hot" aria-pressed="'+(String(p.hot)==='1')+'"><span>Hot</span><i></i></button><button class="tog" data-act="pflag" data-f="waiting" aria-pressed="'+(String(p.waiting)==='1')+'"><span>Waiting on them (hide from Today until the next date)</span><i></i></button></div>';
  var mv=ups.map(function(u){return '<button class="btn" data-act="pmove" data-v="'+h(u)+'">Move to '+h(u)+'</button>'}).join('');
- if(p.stage!=='Not Now')mv+='<button class="btn danger" data-act="pnoask">Not now</button>';
- o+=fld('Stage',(mv?'<div class="btns">'+mv+'</div>':'<p class="note">No next stage from here.</p>')+
-  (st.no?'<div class="chips" style="margin-top:12px">'+REASONS.map(function(r){return '<button class="tc" data-act="pno" data-v="'+r+'">'+h(r.charAt(0).toUpperCase()+r.slice(1))+'</button>'}).join('')+'</div><p class="note">Pick why. They move to Not now and come back in 3 months.</p>':''));
+ mv+='<button class="btn alt long" data-act="rest" data-id="'+h(p.id)+'">'+ic('clock',18)+'Contact again later</button>';
+ o+=fld('Stage','<div class="btns">'+mv+'</div>');
  o+='<div class="btns"><button class="btn alt" data-act="order" data-id="'+h(p.id)+'">'+ic('plus',16)+'Log an order</button></div>';
  var srcs=M.cfg.sourceList.slice();if(p.source&&srcs.indexOf(p.source)<0)srcs.push(p.source);
  o+=fld('Source','<div class="chips">'+srcs.map(function(s){return '<button class="tc" data-act="psrc" data-v="'+h(s)+'" aria-pressed="'+(p.source===s)+'">'+h(s)+'</button>'}).join('')+'</div>');
  var F=[['Phone',p.phone],['Instagram',igN(p.ig)?'@'+igN(p.ig):''],['Market',p.market],['Tags',p.tags],['Sponsor',p.sponsor],['Last contact',fmtD(pd(p.lastContact),TODAY)],
   ['Last order',fmtD(pd(p.lastOrder),TODAY)],['Added',fmtD(pd(p.added),TODAY)],['TRME start',fmtD(pd(p.trmeStart),TODAY)],['Birthday',p.birthday],['Email',p.email],['Exposures',p.exposures],
-  ['Not now reason',p.noReason],['Source',p.source],['Verify',p.verify],['Notes',p.notes]].filter(function(x){return String(x[1]||'').trim()});
+  ['Not now reason',reasonLabel(p.noReason)],['Source',p.source],['Verify',p.verify],['Notes',p.notes]].filter(function(x){return String(x[1]||'').trim()});
  o+=fld('Details',F.length?'<dl class="kv">'+F.map(function(x){return '<dt>'+h(x[0])+'</dt><dd>'+h(x[1])+'</dd>'}).join('')+'</dl>':'<p class="note">No details yet.</p>');
  var T=M.touch.filter(function(t){return t.pid===String(p.id)}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.i-a.i}).slice(0,5);
  o+=fld('Last contacts',T.length?T.map(function(t){return '<div class="tl"><small>'+h(fmtD(t.date,TODAY)||'No date')+'</small> · '+h([t.type,t.result,t.method].filter(Boolean).join(', ')||'Contact')+(t.note?'<br>'+h(t.note):'')+'</div>'}).join(''):'<p class="note">No contacts logged yet.</p>');
@@ -422,6 +443,7 @@ function dropOn(id,k){
   function(e){clearTimeout(slow);toast('Not moved. Could not check your Apps Script: '+why(e))})}
 function moveFree(p,to){
  if(!freeOk(p.stage,to)){toast(nameOf(p)+' cannot be moved to '+to+' here.');return}
+ UI.dragged=true;saveUI(); /* one drag done: the Pipeline hint goes */
  send({action:'move',personId:String(p.id),from:String(p.stage||''),toStage:to,free:true},nameOf(p)+' moved to '+to)}
 
 var ACT={
@@ -431,7 +453,7 @@ var ACT={
  settings:function(){openSheet('settings',settingsState())},
  close:function(){closeSheet()},
  person:function(a){var id=pid(a),p=person(id);if(!p){toast('That person is not in your list any more. Refresh to update.');return}openSheet('person',{id:id,next:String(p.nextAction||''),nd:pd(p.nextDate)})},
- done:function(a){var p=person(pid(a));if(!p)return;openSheet('done',{id:String(p.id),result:'',note:'',next:String(p.nextAction||''),nd:'',move:'',reason:''})},
+ done:function(a){var p=person(pid(a));if(!p)return;openSheet('done',{id:String(p.id),result:'',note:'',next:String(p.nextAction||''),nd:'',move:'',reason:'',months:'3'})},
  contact:function(a){var p=person(pid(a));if(!p){toast('That person is not in your list any more. Refresh to update.');return}
   openSheet('contact',{id:String(p.id),phone:String(p.phone||'').trim(),ig:igN(p.ig)||String(p.ig||'').trim(),msg:'',busy:false,back:!!(SH&&SH.kind==='person')})},
  cSave:function(){
@@ -448,16 +470,15 @@ var ACT={
  order:function(a){var id=pid(a);openSheet('order',{id:id,global:!id,q:'',date:TODAY,product:'',qty:'1',amount:'',note:''})},
  showall:function(){UI.showAll=!UI.showAll;render()},
  older:function(){UI.showOlder=!UI.showOlder;render()},
+ later:function(){UI.showLater=!UI.showLater;render()},
  colall:function(a){var k=a.getAttribute('data-v');UI.colAll[k]=!UI.colAll[k];render()},
  track:function(a){UI.track=a.getAttribute('data-v');saveUI();render()},
  pcol:function(a){UI.pcol=a.getAttribute('data-v');render()},
- jump:function(a){var k=a.getAttribute('data-v'),el=document.getElementById('cat-'+k);
-  if(!el&&!UI.showAll){UI.showAll=true;render();el=document.getElementById('cat-'+k)}
-  if(el){var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;el.scrollIntoView({behavior:still?'auto':'smooth',block:'start'});try{el.focus({preventScroll:true})}catch(e){}}},
+ phc:function(a){var k=a.getAttribute('data-v');UI.phc=UI.phc===k?'':k;UI.showAll=false;render()},
  cg:function(a){UI.cg=a.getAttribute('data-v');saveUI();render()},
  ym:function(a){var cur=TODAY.slice(0,7),n=monthShift(UI.ym||cur,+a.getAttribute('data-v'));if(n>cur)return;UI.ym=n;render()},
  source:function(a){openSheet('source',{id:pid(a)})},
- ds:function(a){var f=a.getAttribute('data-f'),v=a.getAttribute('data-v');SH.st[f]=(SH.st[f]===v&&f!=='move')?'':v;drawSheet()},
+ ds:function(a){var f=a.getAttribute('data-f'),v=a.getAttribute('data-v');SH.st[f]=(SH.st[f]===v&&f!=='move'&&f!=='months')?'':v;drawSheet()},
  doneSave:function(){
   var st=SH.st,p=person(st.id);if(!p)return closeSheet();
   if(!st.result){toast('Pick what happened first.');return}
@@ -465,10 +486,9 @@ var ACT={
   if(st.result===WAIT_CHOICE){var set=doneSet(p,{result:st.result},TODAY);closeSheet();
    send({action:'move',op:'set',from:'__op__',personId:st.id,set:set,touch:touch},'Saved. Back on Today '+fmtD(set.nextDate,TODAY));return}
   if(st.result==='Not now'){
-   if(!st.reason){toast('Pick why it is not now.');return}
    closeSheet();
-   enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:doneSet(p,{result:st.result},TODAY),touch:touch},'Contact saved');
-   send({action:'no',personId:st.id,from:String(person(st.id).stage||''),reason:st.reason},nm+' moved to Not now');return}
+   enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:doneSet(p,{result:st.result},TODAY),touch:touch},'');
+   restPerson(person(st.id),+st.months,st.reason);return}
   var nd=st.nd&&pd(st.nd)?pd(st.nd):defaultNext(p);
   enqueue({action:'move',op:'set',from:'__op__',personId:st.id,set:doneSet(p,{result:st.result,next:st.next,nd:nd},TODAY),touch:touch},'Saved. Next contact '+fmtD(nd,TODAY));
   if(st.move&&(st.result==='Said yes'||st.result==='Presented'))enqueue({action:'move',personId:st.id,from:String(p.stage||''),toStage:st.move},nm+' moved to '+st.move);
@@ -479,12 +499,13 @@ var ACT={
  pflag:function(a){var st=SH.st,p=person(st.id),f=a.getAttribute('data-f');if(!p)return;var on=String(p[f])==='1',set={};set[f]=on?'':'1';
   send({action:'move',op:'set',from:'__op__',personId:st.id,set:set},(f==='hot'?'Hot ':'Waiting ')+(on?'off':'on'));drawSheet()},
  pmove:function(a){var p=person(SH.st.id),to=a.getAttribute('data-v');if(!p)return;send({action:'move',personId:String(p.id),from:String(p.stage||''),toStage:to},nameOf(p)+' moved to '+to);syncSt();drawSheet()},
- pnoask:function(){SH.st.no=!SH.st.no;drawSheet()},
+ rest:function(a){var p=person(pid(a));if(!p){toast('That person is not in your list any more. Refresh to update.');return}openSheet('rest',{id:String(p.id),reason:''})},
+ restGo:function(a){var st=SH.st,p=person(st.id);closeSheet();if(!p){toast('That person is not in your list any more. Refresh to update.');return}
+  restPerson(p,+a.getAttribute('data-v'),st.reason)},
  dpick:function(a){var st=SH.st,p=person(st.id),to=a.getAttribute('data-v');closeSheet();
   if(!p){toast('That person is not in your list any more. Refresh to update.');return}
   if(String(p.stage||'')!==st.from){toast(nameOf(p)+' is in '+(p.stage||'no stage')+' now. Try again.');return}
   moveFree(p,to)},
- pno:function(a){var p=person(SH.st.id);if(!p)return;SH.st.no=false;send({action:'no',personId:String(p.id),from:String(p.stage||''),reason:a.getAttribute('data-v')},nameOf(p)+' moved to Not now');syncSt();drawSheet()},
  psrc:function(a){var p=person(SH.st.id),v=a.getAttribute('data-v');if(!p)return;if(p.source===v)v='';send({action:'move',op:'set',from:'__op__',personId:String(p.id),set:{source:v}},v?'Source set to '+v:'Source cleared');drawSheet()},
  ssrc:function(a){var p=person(SH.st.id),v=a.getAttribute('data-v');if(!p)return;closeSheet();send({action:'move',op:'set',from:'__op__',personId:String(p.id),set:{source:v}},v?nameOf(p)+': '+v:'Source cleared')},
  opick:function(a){SH.st.id=pid(a);SH.st.mark=null;drawSheet()},
@@ -590,6 +611,30 @@ document.addEventListener('visibilitychange',function(){
  if(t!==TODAY||Date.now()-D.at>5*60000){if(connected())refresh(true);else onData()}});
 window.addEventListener('error',function(e){toast('Something went wrong: '+String(e.message||'').slice(0,120))});
 
+/* ---------- deep link: #p=<person id> opens that person's sheet ----------
+   from the copy on this device at once, else after the next read of the Sheet. Waits while not connected. */
+var LINK='',LINKREADS=0;
+function clearHash(){
+ /* a demo opened with #demo keeps it */
+ var demo=typeof DEMO_DB!=='undefined'&&!/[?&]demo\b/.test(location.search);
+ history.replaceState(history.state,'',location.pathname+location.search+(demo?'#demo':''))}
+function readLink(){
+ var m=/^#p=(.*)$/.exec(location.hash);if(!m)return false;
+ try{LINK=decodeURIComponent(m[1])}catch(e){LINK='';clearHash();toast('That link is not complete, so no one was opened.');return false}
+ LINKREADS=D.reads;return !!LINK}
+function openLink(){
+ if(!LINK||!M||!connected())return;
+ var p=person(LINK);
+ if(!p&&D.reads===LINKREADS)return;
+ LINK='';clearHash();
+ if(p)ACT.person({getAttribute:function(){return String(p.id)}});
+ else toast('That person is not in the Sheet any more.')}
+window.addEventListener('hashchange',function(){
+ if(!readLink())return;
+ openLink();
+ /* not in the copy here: read the Sheet again before saying so */
+ if(LINK&&connected())refresh(true)});
+
 /* ---------- app updates ----------
    sw.js loads the page from the network first. Here: look for a new sw.js on every open and every return to the app,
    and when a new version takes over, reload once so its files are used (not while a sheet is open: then wait). */
@@ -617,5 +662,6 @@ function startUpdates(){
 
 /* ---------- start ---------- */
 cfgLoad();rebuild();render();
-if(!connected())openSheet('settings',settingsState());else refresh(true);
+readLink();
+if(!connected())openSheet('settings',settingsState());else{openLink();refresh(true)}
 startUpdates();

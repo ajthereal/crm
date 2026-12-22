@@ -68,7 +68,7 @@ t('power hour: reasons in plain words',function(){
  eq(by.over.why,'3 days overdue: Send TRME video');eq(by.over.tone,'crit');
  eq(by.hot.why,'Hot. 2 days overdue: Ask for the order');eq(by.hotflag.why,'Hot. Due today');eq(by.hotflag.tone,'warn');
  eq(by.today.why,'Due today: Call');eq(by['stall-c'].why,'Stalled 17 days in Closing');
- eq(by.cust.why,'Reorder due Dec 20');eq(by.retry.why,'Try again. Said no: money');eq(by['n-new'].why,'New name, not contacted yet')});
+ eq(by.cust.why,'Reorder due Dec 20');eq(by.retry.why,'Try again. Said no: Money');eq(by['n-new'].why,'New name, not contacted yet')});
 t('power hour: skips waiting with a future date, Merged, future dates, closed people with an old next date',function(){
  var got=ids(L.powerHour(mk({people:PH,purchases:PHP})));
  ['wait','gone','future','retry-later','fine-r','closed-over','n-contacted'].forEach(function(id){ok(got.indexOf(id)<0,id+' should not show')});
@@ -471,17 +471,19 @@ t('settleLine: the Scoreboard wording, singular day, last day of the month',func
  eq(L.settleLine(L.settleInfo('2026-12-30',14)),'Settle-by date Dec 14 passed · 1 day left this month.');
  eq(L.settleLine(L.settleInfo('2026-12-31',14)),'Settle-by date Dec 14 passed · Last day of the month.');
  eq(L.settleLine(L.settleInfo('2027-02-28',28)),'Settle by today (Feb 28) · Last day of the month.')});
-t('Today GSV label: settle by up to and on the settle day, then settle date passed; error states unchanged',function(){
+t('Today GSV label: settle by up to and on the settle day, then days left in the month; error states unchanged',function(){
  eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-10',14)).label,'of 10,000 GSV · settle by Dec 14');
  eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-14',14)).label,'of 10,000 GSV · settle by Dec 14');
- eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-18',14)).label,'of 10,000 GSV · Dec 14 settle date passed');
- eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-15',14)).label,'of 10,000 GSV · Dec 14 settle date passed','the day after the settle day');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-18',14)).label,'of 10,000 GSV · 13 days left');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-15',14)).label,'of 10,000 GSV · 16 days left','the day after the settle day');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-30',14)).label,'of 10,000 GSV · 1 day left');
+ eq(L.gsvCell(3000,10000,'',0,L.settleInfo('2026-12-31',14)).label,'of 10,000 GSV · last day');
  eq(L.gsvCell(null,10000,'',0,L.settleInfo('2026-12-10',14)).label,'of 10,000 GSV · settle by Dec 14','no GSV row yet still shows the settle day');
  eq(L.gsvCell(null,10000,'token',0,L.settleInfo('2026-12-10',14)).label,'GSV unavailable');
  eq(L.gsvCell(null,10000,'',1,L.settleInfo('2026-12-10',14)).label,'Reading GSV…');
  eq(L.gsvCell(50,0,'',0,L.settleInfo('2026-12-10',14)).label,'GSV · settle by Dec 14','no target, before the settle day');
- eq(L.gsvCell(50,'','',0,L.settleInfo('2026-12-18',14)).label,'GSV this month · Dec 14 settle date passed','missing target, after the settle day');
- eq(L.gsvCell(50,0,'',0,L.settleInfo('2027-02-20',5)).label,'GSV this month · Feb 5 settle date passed','another month and settle day')});
+ eq(L.gsvCell(50,'','',0,L.settleInfo('2026-12-18',14)).label,'GSV this month · 13 days left','missing target, after the settle day');
+ eq(L.gsvCell(50,0,'',0,L.settleInfo('2027-02-20',5)).label,'GSV this month · 8 days left','another month and settle day')});
 t('settleDay: default 14, saved with the targets, read back from crmcfg',function(){
  eq(L.CFG_DEF.settleDay,14);var M=mk({});eq(M.cfg.settleDay,14);eq(L.todayStats(M).settle.passed,true);
  eq(mk({},'2026-12-10').cfg.settleDay,14);eq(L.todayStats(mk({},'2026-12-10')).settle.daysToSettle,4);
@@ -491,6 +493,60 @@ t('settleDay: default 14, saved with the targets, read back from crmcfg',functio
 t('updateAction: first install no reload, a new version reloads once, waits while a sheet is open',function(){
  eq(L.updateAction(false,false,false),'none','first install is not an update');eq(L.updateAction(true,false,false),'reload');
  eq(L.updateAction(true,true,false),'none','only once');eq(L.updateAction(true,false,true),'wait');eq(L.updateAction(true,true,true),'none')});
+
+/* ---------- undone moves do not count: the last move in the month decides ---------- */
+function moved(tos,stage,extra){var from='Prospect';return Object.assign({people:[P({id:'u',name:'U',stage:stage||tos[tos.length-1]})],
+ stagelog:tos.map(function(to){var x={date:'2026-12-18',personId:'u',from:from,to:to};from=to;return x})},extra)}
+function counts(tabs,ym,today){var M=mk(tabs,today),s=L.scoreboard(M,ym||'2026-12');return [s.closeCount,L.movesIn(M,ym||'2026-12',['Partner']).length,s.builders]}
+t('a move undone the same day is no close, no partner and no builder',function(){
+ eq(counts(moved(['Customer','Warming Partner','Partner','Relationship'])),[0,0,0]);
+ eq(L.pipeline(mk(moved(['Customer','Warming Partner','Partner','Relationship']))).cust.closed,[])});
+t('a close that moves on to Warming Partner still counts; one person is one builder',function(){
+ eq(counts(moved(['Closing','Customer','Warming Partner'])),[1,0,1]);
+ eq(counts(moved(['Warming Partner','Partner'])),[1,1,1])});
+t('last move: by date before log order, past months ignore the current stage, a first order still closes',function(){
+ var d=moved(['Customer','Relationship']);d.stagelog[0].date='2026-12-18';d.stagelog[1].date='2026-12-17';eq(counts(d)[0],1,'the later date wins');
+ d=moved(['Partner'],'Not Now');d.stagelog.push({date:'2027-01-03',personId:'u',from:'Partner',to:'Not Now'});eq(counts(d,'2026-12','2027-01-05'),[1,1,1]);
+ eq(counts(moved(['Customer','Relationship'],'',{purchases:[{id:'o',pid:'u',date:'2026-12-10',product:'R2',src:'crm'}]}))[0],1)});
+t('pipeline newToday: every live person added today, any stage',function(){
+ var M=mk({people:[P({id:'a',added:TD}),P({id:'b',stage:'Prospect',added:'Fri Dec 18 2026 00:00:00 GMT+0700'}),P({id:'c',added:'2026-12-17'}),P({id:'d',stage:'Merged',added:TD})]});
+ eq(L.pipeline(M).newToday,2)});
+
+
+/* ---------- contact again later ---------- */
+var SET=function(s){return {action:'move',op:'set',from:'__op__',personId:'r',set:s}};
+var NO=function(r){return {action:'no',personId:'r',from:'Prospect',reason:r}};
+t('restOps: 3 months is only the no, 1 and 2 add the date, no reason is stored as other',function(){
+ var p=P({id:'r',name:'R',stage:'Prospect'});
+ eq(L.restOps(p,3,'money',TD),[NO('money')]);
+ eq(L.restOps(p,1,'',TD),[NO('other'),SET({nextDate:'2027-01-18'})]);
+ eq(L.restOps(p,2,'timing',TD),[NO('timing'),SET({nextDate:'2027-02-18'})])});
+t('restOps: month ends clamp',function(){
+ var p=P({id:'r',stage:'Prospect'});
+ eq(L.restOps(p,2,'','2026-12-31')[1].set.nextDate,'2027-02-28');eq(L.restOps(p,1,'','2027-01-31')[1].set.nextDate,'2027-02-28');
+ eq(L.restOps(p,2,'','2027-12-31')[1].set.nextDate,'2028-02-29')});
+t('restOps: already Not Now is only an op set, keeping the old reason unless a new one is picked',function(){
+ var p=P({id:'r',stage:'Not Now',noReason:'money',waiting:'1'});
+ eq(L.restOps(p,3,'',TD),[SET({nextDate:'2027-03-18',nextAction:'Try again',noReason:'money',waiting:''})]);
+ eq(L.restOps(p,1,'timing',TD)[0].set.noReason,'timing');
+ eq(L.restOps(P({id:'r',stage:'Not Now',noReason:'moved away'}),1,'',TD)[0].set.noReason,'other')});
+t('a queued pair shows the chosen date at once, and keeps it when the queue is applied again later',function(){
+ var q=L.restOps(P({id:'r',stage:'Prospect'}),1,'',TD).map(function(b,i){return {id:'q'+i,dep:i?'q0':undefined,b:b}});
+ [TD,'2026-12-19'].forEach(function(day){var T={people:[P({id:'r',stage:'Prospect'})],stagelog:[],touchlog:[],purchases:[]};
+  var p=L.applyQueue(T,q,day).people[0];eq([p.stage,p.nextDate,p.noReason,p.nextAction],['Not Now','2027-01-18','other','Try again'])})});
+t('a refused no takes its dependent date change with it',function(){
+ var q=[{id:'a',b:NO('other')},{id:'b',dep:'a',b:SET({nextDate:'2027-01-18'})},{id:'c',b:SET({hot:'1'})}];
+ eq(ids(L.dropDeps(q,'a').slice(1)),['c']);
+ /* locally too: the person moved on meanwhile, so neither applies */
+ var T={people:[P({id:'r',stage:'Closing',nextDate:'2026-12-20'})],stagelog:[],touchlog:[],purchases:[]};
+ var p=L.applyQueue(T,q,TD).people[0];eq([p.stage,p.nextDate,p.hot],['Closing','2026-12-20','1'])});
+t('reason labels',function(){eq(L.REASONS.map(L.reasonLabel),['Not interested','Money','Timing','Not a fit / other']);eq(L.reasonLabel(''),'');eq(L.reasonLabel('moved'),'moved')});
+t('pipeline later: Not Now people with a date after today, soonest first',function(){
+ var M=mk({people:[P({id:'b',stage:'Not Now',nextDate:'2027-02-01'}),P({id:'a',stage:'Not Now',nextDate:'2027-01-01'}),P({id:'now',stage:'Not Now',nextDate:TD}),P({id:'none',stage:'Not Now'})]});
+ eq(ids(L.pipeline(M).cust.later),['a','b'])});
+t('someone messaged today and then put off until later leaves Today',function(){
+ var tabs={people:[P({id:'r',name:'R',stage:'Not Now',nextDate:'2027-01-18',lastContact:TD})],touchlog:[{pid:'r',date:TD,result:'Messaged'}]};
+ eq(L.powerHour(mk(tabs)),[])});
 
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);

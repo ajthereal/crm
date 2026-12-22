@@ -29,12 +29,15 @@ try{localStorage.setItem(K.cfg,JSON.stringify({url:DEMO_URL,token:'demo'}))}catc
   if(b.op==='order'){DEMO_DB.purchases.push({id:b.oid,pid:p.id,date:b.date||todayIn(),product:b.product||'',qty:b.qty||'',days:'',gv:'',amount:b.amount||'',note:b.note||'',src:'crm'});
    if(b.markCustomer&&['Customer','TRME Active','Partner','Warming Partner'].indexOf(p.stage)<0){DEMO_DB.stagelog.push({date:todayIn(),personId:p.id,name:p.name,from:p.stage,to:'Customer',reason:'',via:'crm'});p.stage='Customer'}
    return reply({ok:true})}
-  if(b.action==='move'||b.action==='no'){var from=p.stage,to=b.action==='no'?'Not Now':(b.toStage||(UP[from]||[])[0]);
+  /* a no: the same rules as the crm file (3 months, Try again, refused when already Not Now) */
+  if(b.action==='no'){var r=applyMove(p,b,todayIn());if(r.error)return reply(r);
+   Object.keys(r.set).forEach(function(k){p[k]=r.set[k]});DEMO_DB.stagelog.push(r.line);return reply({ok:true,person:p})}
+  if(b.action==='move'){var from=p.stage,to=b.toStage||(UP[from]||[])[0];
    if(!to)return reply({error:'no-next',message:'There is no next stage.'});
    if(b.from&&b.from!==from)return reply({error:'changed',message:p.name+' is in '+from+' now, not '+b.from+'. Refresh and try again.'});
    /* drag and drop: the same rule as crmFreeOk_ in the new crm file */
    if(b.free===true&&!freeOk(from,to))return reply({error:'bad-stage',message:p.name+' cannot be moved from '+from+' to '+to+'.'});
-   p.stage=to;p.lastContact=todayIn();DEMO_DB.stagelog.push({date:todayIn(),personId:p.id,name:p.name,from:from,to:to,reason:b.reason||'',via:'crm'});
+   p.stage=to;p.lastContact=todayIn();DEMO_DB.stagelog.push({date:todayIn(),personId:p.id,name:p.name,from:from,to:to,reason:'',via:'crm'});
    return reply({ok:true,person:{id:p.id,name:p.name,from:from,to:to}})}
   return reply({error:'bad-request',message:'Unknown action.'})};
 })();

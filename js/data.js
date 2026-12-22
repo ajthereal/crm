@@ -7,7 +7,7 @@ var CFG={url:'',token:''};
 var K={cfg:'crm-cfg',cache:'crm-cache',queue:'crm-queue',ui:'crm-ui',ver:'crm-ver'};
 var TABS=['people','purchases','touchlog','stagelog','crmcfg','teamdata'];
 /* teamErr: why the teamdata tab (GSV) did not come back, or '' ; teamWait: no copy of it on this device yet */
-var D={base:null,at:0,err:'',warn:'',loading:0,offline:0,teamErr:'',teamWait:1};
+var D={base:null,at:0,err:'',warn:'',loading:0,offline:0,teamErr:'',teamWait:1,reads:0};
 var Q=[];
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 var FULLTOLD=0;
@@ -74,7 +74,7 @@ function pull(){
   TABS.forEach(function(n){var x=t[n];if(x&&Array.isArray(x.rows))tabs[n]=x.rows;else{tabs[n]=D.base&&D.base[n]?D.base[n]:[];if(n!=='crmcfg'&&n!=='teamdata')miss.push(n)}});
   /* teamdata only feeds the GSV ring: if it fails, everything else still works and the ring says why */
   var td=t.teamdata;D.teamErr=td&&Array.isArray(td.rows)?'':(td&&td.error?String(td.error):'not returned');if(!D.teamErr)D.teamWait=0;
-  D.base=fillTabs(tabs);D.at=Date.now();D.err='';D.offline=0;
+  D.base=fillTabs(tabs);D.at=Date.now();D.reads++;D.err='';D.offline=0;
   D.warn=miss.length?'These tabs did not come back from Apps Script: '+miss.join(', ')+'. Their numbers may be out of date.':'';
   lsSet(K.cache,{at:D.at,tabs:D.base});
   D.loading=0;PULL=null}).catch(function(e){D.loading=0;PULL=null;if(isNet(e))D.offline=1;throw e});
@@ -84,8 +84,12 @@ function pull(){
 function saveQ(){lsSet(K.queue,Q)}
 /* the change is written to this device (localStorage) before anything else, so it survives the app being closed or suspended.
    later: redraw just after instead of now (a WhatsApp or Instagram tap: redrawing removes the link before it can open) */
-function enqueue(b,label,later){Q.push({id:uid(),b:b,label:label||'Saved',t:Date.now(),block:''});saveQ();
+function enqueue(b,label,later){Q.push({id:uid(),b:b,label:label==null?'Saved':label,t:Date.now(),block:''});saveQ();
  if(typeof onData==='function'){if(later)setTimeout(onData,0);else onData()}return flush()}
+/* changes that hang together (logic.js restOps): the later ones depend on the first, and only the last one has the toast */
+function enqueueChain(ops,label){var first='';
+ ops.forEach(function(b,i){var it={id:uid(),b:b,label:i===ops.length-1?label:'',t:Date.now(),block:''};if(i)it.dep=first;else first=it.id;Q.push(it)});
+ saveQ();if(typeof onData==='function')onData();return flush()}
 var FL=null,FLT=0,NETTOLD=0;
 function flush(){
  if(FL)return FL;
@@ -96,14 +100,14 @@ function flush(){
   var it=Q[0];
   if(!it||it.block)return Promise.resolve();
   return postJSON(JSON.parse(JSON.stringify(it.b))).then(function(j){
-   Q.shift();saveQ();done.push(it.label);
+   Q.shift();saveQ();if(it.label)done.push(it.label);
    applySaved(it.b,j);
    D.offline=0;NETTOLD=0;
    return next()},function(e){
    if(isNet(e)){D.offline=1;if(!NETTOLD){NETTOLD=1;toast('Saved on this device. It goes to the Sheet when you are online again.')}FLT=setTimeout(flush,30000);return}
    if(isOld(e)){Q.forEach(function(x){if(x.b.op)x.block=NEEDS_UPDATE});if(!it.block)it.block=NEEDS_UPDATE;saveQ();toast(NEEDS_UPDATE);return}
    /* Apps Script refused this one change (moved by someone else, person gone, ...): drop it and show why */
-   Q.shift();saveQ();toast('Not saved: '+why(e));
+   Q.shift();Q=dropDeps(Q,it.id);saveQ();toast('Not saved: '+why(e));
    return pull().catch(function(){}).then(next)})})().then(function(){
   FL=null;
   if(done.length)toast(done.length===1?done[0]:done.length+' changes saved to the Sheet');
@@ -138,8 +142,7 @@ window.addEventListener('online',function(){flush()});
 function viewTabs(today){
  var b=D.base||fillTabs({});
  var T={people:b.people.slice(),purchases:b.purchases.slice(),touchlog:b.touchlog.slice(),stagelog:b.stagelog.slice(),crmcfg:b.crmcfg,teamdata:b.teamdata};
- Q.forEach(function(it){applyOp(T,it.b,today)});
- return T}
+ return applyQueue(T,Q,today)}
 
 /* ---------- settings: the small crmcfg tab, written whole with base (refused as stale if it changed meanwhile) ---------- */
 function saveCfgTab(c){

@@ -10,6 +10,8 @@ var HOT_ST=['Closing','Warming Partner'];
 var STALL_ST=['Prospect','Closing','Warming Partner'];
 var CAD_ST=['Relationship','TRME Active'];
 var REASONS=['not interested','money','timing','other'];
+var REASON_LABEL={'not interested':'Not interested',money:'Money',timing:'Timing',other:'Not a fit / other'};
+function reasonLabel(r){r=String(r||'').trim();return REASON_LABEL[r.toLowerCase()]||r}
 var GROUP={'Namelist':'new','Relationship':'talking','Prospect':'presented','Closing':'presented','Customer':'closed','TRME Active':'closed','Partner':'closed'};
 var HISTORY_START='2026-12-17';
 var CFG_DEF={gsvTarget:10000,settleDay:14,closeTarget:10,builderTarget:2,chatsGoal:100,presentationsGoal:20,newNamesGoal:40,powerHour:15,vipOrders:3,vipAmount:5000000,
@@ -163,7 +165,7 @@ function powerHour(M){
   function(p){var r=dnum(p._due)-T;return r<0?'crit':r===0?'warn':''});
  /* f) Not Now, time to try again */
  add(P.filter(function(p){var d=nd(p);return String(p.stage)==='Not Now'&&d&&d<=today}).sort(byNd),'retry',
-  function(p){var r=String(p.noReason||'').trim();return 'Try again'+(r?'. Said no: '+r:'')},'');
+  function(p){var r=String(p.noReason||'').trim();return 'Try again'+(r?'. Said no: '+reasonLabel(r):'')},'');
  /* g) new names never contacted, newest added first */
  add(P.filter(function(p){var d=nd(p);return String(p.stage)==='Namelist'&&!pd(p.lastContact)&&!(d&&d>today)})
   .sort(function(a,b){var x=pd(a.added),y=pd(b.added);return x===y?0:!x?1:!y?-1:x<y?1:-1}),'new',function(){return 'New name, not contacted yet'},'');
@@ -171,7 +173,7 @@ function powerHour(M){
  /* messaged today by a WhatsApp or Instagram tap and not logged with Done yet: stays on Today, on top, so Done is easy to find
     (the tap sets lastContact, which takes new names and quiet Relationship people off the other lists) */
  var last={};M.touch.forEach(function(t){if(t.date===today&&(!last[t.pid]||t.i>last[t.pid].i))last[t.pid]=t});
- var msg=P.filter(function(p){var x=last[String(p.id)];return x&&x.result===TAP_RESULT&&!seen[String(p.id)]}).map(function(p){
+ var msg=P.filter(function(p){var x=last[String(p.id)];return x&&x.result===TAP_RESULT&&!seen[String(p.id)]&&!(String(p.stage)==='Not Now'&&nd(p)>today)}).map(function(p){
   var x=last[String(p.id)];return {id:String(p.id),p:p,cat:'msg',why:'Messaged'+(x.method==='instagram'?' on Instagram':x.method==='whatsapp'?' on WhatsApp':'')+' today. Tap Done when you know how it went.',tone:''}});
  return msg.concat(out)}
 
@@ -179,9 +181,12 @@ function powerHour(M){
 function phShown(list,cfg,all){var cap=Math.max(1,Math.round(+cfg.powerHour||CFG_DEF.powerHour));return {shown:all?list:list.slice(0,cap),cap:cap,total:list.length,more:Math.max(0,list.length-cap)}}
 
 /* ---------- closes in a month: a stagelog line to a closed stage, or a first-ever order (not a backfilled one) ---------- */
+/* each person's last stagelog move in a month (by date, then log order): an undone move is not counted */
+function lastMoves(M,ym){var s={};M.log.forEach(function(x){var y=s[x.pid];if(x.date.slice(0,7)===ym&&(!y||x.date>y.date||(x.date===y.date&&x.i>y.i)))s[x.pid]=x});return s}
+/* a stage close also needs the month's last move to still be closed, or on to Warming Partner */
 function closesIn(M,ym){
- var at={};
- M.log.forEach(function(x){if(x.date.slice(0,7)===ym&&isClosed(x.to)&&M.byId[x.pid]){if(!at[x.pid]||x.date<at[x.pid].date)at[x.pid]={date:x.date,via:'stage',to:x.to}}});
+ var at={},last=lastMoves(M,ym);
+ M.log.forEach(function(x){if(x.date.slice(0,7)===ym&&isClosed(x.to)&&M.byId[x.pid]&&(isClosed(last[x.pid].to)||last[x.pid].to==='Warming Partner')){if(!at[x.pid]||x.date<at[x.pid].date)at[x.pid]={date:x.date,via:'stage',to:x.to}}});
  var start=ym+'-01';
  Object.keys(M.orders).forEach(function(pid){
   if(!M.byId[pid])return;
@@ -190,8 +195,9 @@ function closesIn(M,ym){
   var first=O.filter(function(o){return o.src!=='seed'&&o.date.slice(0,7)===ym}).sort(function(a,b){return a.date<b.date?-1:1})[0];
   if(first&&(!at[pid]||first.date<at[pid].date))at[pid]={date:first.date,via:'order',to:''}});
  return Object.keys(at).map(function(id){return {id:id,p:M.byId[id],date:at[id].date,via:at[id].via,to:at[id].to}}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0})}
-function movesIn(M,ym,to){var s={};M.log.forEach(function(x){if(x.date.slice(0,7)===ym&&to.indexOf(x.to)>-1&&M.byId[x.pid])s[x.pid]=x.date});
- return Object.keys(s).map(function(id){return {id:id,p:M.byId[id],date:s[id]}}).sort(function(a,b){return a.date<b.date?1:-1})}
+/* people whose last move in the month lands in one of the stages */
+function movesIn(M,ym,to){var s=lastMoves(M,ym);
+ return Object.keys(s).filter(function(id){return to.indexOf(s[id].to)>-1&&M.byId[id]}).map(function(id){return {id:id,p:M.byId[id],date:s[id].date}}).sort(function(a,b){return a.date<b.date?1:-1})}
 
 /* ---------- Pipeline, this month ---------- */
 function pipeline(M){
@@ -200,8 +206,9 @@ function pipeline(M){
  function byNext(a,b){var x=pd(a.nextDate)||'9999',y=pd(b.nextDate)||'9999';return x<y?-1:x>y?1:nameOf(a).localeCompare(nameOf(b))}
  var names=st(['Namelist']),fresh=names.filter(function(p){return pd(p.added).slice(0,7)===ym}).sort(function(a,b){return pd(a.added)<pd(b.added)?1:-1});
  var older=names.filter(function(p){return pd(p.added).slice(0,7)!==ym}).sort(byNext);
- return {ym:ym,
-  cust:{newNames:fresh,older:older,talking:st(['Relationship']).sort(byNext),presented:st(['Prospect','Closing']).sort(byNext),closed:closesIn(M,ym)},
+ var later=st(['Not Now']).filter(function(p){return pd(p.nextDate)>today}).sort(byNext);
+ return {ym:ym,newToday:M.people.filter(function(p){return pd(p.added)===today}).length,
+  cust:{newNames:fresh,older:older,later:later,talking:st(['Relationship']).sort(byNext),presented:st(['Prospect','Closing']).sort(byNext),closed:closesIn(M,ym)},
   build:{warming:st(['Warming Partner']).sort(byNext),partners:movesIn(M,ym,['Partner'])},
   incomplete:ym<=HISTORY_START.slice(0,7)}}
 
@@ -248,7 +255,7 @@ function scoreboard(M,ym){
  var chats=M.touch.filter(function(t){return inM(t.date)}).length;
  var L=M.log.filter(function(x){return inM(x.date)&&M.byId[x.pid]});
  var pres=L.filter(function(x){return x.to==='Prospect'||x.to==='Closing'}).length;
- var builders=L.filter(function(x){return x.to==='Warming Partner'||x.to==='Partner'}).length;
+ var builders=movesIn(M,ym,['Warming Partner','Partner']).length;
  var newNames=M.people.filter(function(p){return inM(pd(p.added))}).length;
  var orders=0,revenue=0,gv=0;
  Object.keys(M.orders).forEach(function(pid){if(!M.byId[pid])return;M.orders[pid].forEach(function(o){if(o.src!=='seed'&&inM(o.date)){orders++;revenue+=o.amount;gv+=o.gv}})});
@@ -271,14 +278,14 @@ function todayStats(M){
    No target (0 or missing): "GSV this month". of is still returned (the target as text) but Today no longer shows it.
    The team volume read failed (and no copy on this device), or it is still on its first read: a dash, never a broken cell.
    si (optional, from settleInfo): up to and on the settle day the label reads "of 10,000 GSV · settle by Dec 14"
-   ("GSV · settle by Dec 14" with no target); after it, "of 10,000 GSV · Dec 14 settle date passed"
-   ("GSV this month · Dec 14 settle date passed" with no target). Without si: "of 10,000 GSV" / "GSV this month". */
+   ("GSV · settle by Dec 14" with no target); after it, the days left in the month: "of 10,000 GSV · 9 days left",
+   "· 1 day left", "· last day" ("GSV this month · 9 days left" with no target). Without si: "of 10,000 GSV" / "GSV this month". */
 function gsvCell(gsv,target,err,reading,si){
  var tg=+target||0,has=gsv!=null&&isFinite(+gsv);
  if(!has&&err)return {big:'–',of:'',label:'GSV unavailable',pct:0,win:false};
  if(!has&&reading)return {big:'–',of:'',label:'Reading GSV…',pct:0,win:false};
  var n=has?+gsv:0;
- return {big:fmtN(n),of:fmtN(tg),label:(tg>0?'of '+fmtN(tg)+' GSV':si&&!si.passed?'GSV':'GSV this month')+(!si?'':si.passed?' · '+fmtD(si.settleDate)+' settle date passed':' · settle by '+fmtD(si.settleDate)),pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
+ return {big:fmtN(n),of:fmtN(tg),label:(tg>0?'of '+fmtN(tg)+' GSV':si&&!si.passed?'GSV':'GSV this month')+(!si?'':si.passed?' · '+(si.daysLeftMonth>0?plural(si.daysLeftMonth,'day')+' left':'last day'):' · settle by '+fmtD(si.settleDate)),pct:tg>0?Math.min(100,Math.max(0,Math.round(n/tg*100))):0,win:tg>0&&n>=tg}}
 /* ---------- settle points by a day of the month (GSV month still ends on the last day) ----------
    settleDay is kept to 1..28 (a bad or missing value reads as 14). daysLeftMonth counts to the month's last day,
    the same as the Scoreboard always has (Dec 18 -> 13). On the settle day itself daysToSettle is 0. */
@@ -327,6 +334,21 @@ function doneSet(p,o,today){
  if(o.result!=='Not now'){s.nextDate=o.nd;s.nextAction=String(o.next||'').trim()}
  if(String(p.waiting)==='1')s.waiting='';
  return s}
+
+/* ---------- contact again later ---------- */
+/* put someone back in the pool for 1, 2 or 3 months: the ops to send, in order. 'no' (the live Apps Script) always means 3 months
+   and is refused for someone already in Not Now, so other months add an op set, and Not Now people get only the op set. */
+function restOps(p,months,reason,today){
+ var pid=String(p.id),nd=addM(today,months);
+ function set(s){return {action:'move',op:'set',from:'__op__',personId:pid,set:s}}
+ if(String(p.stage)==='Not Now')return [set({nextDate:nd,nextAction:'Try again',noReason:reason||(REASONS.indexOf(String(p.noReason||'').trim().toLowerCase())>-1?String(p.noReason).trim().toLowerCase():'other'),waiting:''})];
+ var out=[{action:'no',personId:pid,from:String(p.stage||''),reason:reason||'other'}];
+ if(months!==3)out.push(set({nextDate:nd}));
+ return out}
+/* queue items with dep=<id of another item> only make sense if that one is saved: drop them with it */
+function dropDeps(q,id){return q.filter(function(x){return x.dep!==id})}
+/* the waiting changes on top of a copy of the tabs; a change whose parent no longer applies is left out too */
+function applyQueue(tabs,q,today){var bad={};q.forEach(function(it){if(bad[it.dep]||applyOp(tabs,it.b,today).error)bad[it.id]=1});return tabs}
 
 /* ---------- app updates ---------- */
 /* a new service worker took over: what to do. hadCtl: the page already had one when it opened (false on the very first
@@ -408,4 +430,4 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  isOpen:isOpen,isClosed:isClosed,stalledDays:stalledDays,isWaiting:isWaiting,tone:tone,nextLine:nextLine,reorderOf:reorderOf,customers:customers,customerGroups:customerGroups,
  powerHour:powerHour,chatsOn:chatsOn,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
  phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved,updateAction:updateAction,
- DRAG_VER:DRAG_VER,scriptVer:scriptVer,DROP:DROP,DROP_NAME:DROP_NAME,freeOk:freeOk,dropTargets:dropTargets,dropAsks:dropAsks};
+ DRAG_VER:DRAG_VER,scriptVer:scriptVer,DROP:DROP,DROP_NAME:DROP_NAME,freeOk:freeOk,dropTargets:dropTargets,dropAsks:dropAsks,reasonLabel:reasonLabel,restOps:restOps,dropDeps:dropDeps,applyQueue:applyQueue};
