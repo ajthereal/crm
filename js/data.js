@@ -5,9 +5,10 @@
 'use strict';
 var CFG={url:'',token:''};
 var K={cfg:'crm-cfg',cache:'crm-cache',queue:'crm-queue',ui:'crm-ui',ver:'crm-ver'};
-var TABS=['people','purchases','touchlog','stagelog','crmcfg','teamdata'];
-/* teamErr: why the teamdata tab (GSV) did not come back, or '' ; teamWait: no copy of it on this device yet */
-var D={base:null,at:0,err:'',warn:'',loading:0,offline:0,teamErr:'',teamWait:1,reads:0};
+var TABS=['people','purchases','touchlog','stagelog','crmcfg','teamdata','crmday'];
+/* dayRead: the shared day (tab crmday) came back in a read this session, so this device may write it
+   teamErr: why the teamdata tab (GSV) did not come back, or '' ; teamWait: no copy of it on this device yet */
+var D={base:null,at:0,err:'',warn:'',loading:0,offline:0,teamErr:'',teamWait:1,reads:0,dayRead:0};
 var Q=[];
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 var FULLTOLD=0;
@@ -24,7 +25,7 @@ function cfgLoad(){
  var cache=lsGet(K.cache,null);
  if(cache&&cache.tabs&&Array.isArray(cache.tabs.people)){D.base=fillTabs(cache.tabs);D.at=+cache.at||0;D.teamWait=Array.isArray(cache.tabs.teamdata)?0:1}
  Q=lsGet(K.queue,[]);if(!Array.isArray(Q))Q=[]}
-function cfgSave(url,token){CFG={url:String(url||'').trim(),token:String(token||'').trim()};lsSet(K.cfg,CFG)}
+function cfgSave(url,token){D.dayRead=0;CFG={url:String(url||'').trim(),token:String(token||'').trim()};lsSet(K.cfg,CFG)}
 function connected(){return !!(CFG.url&&CFG.token)}
 function fillTabs(t){var o={};TABS.forEach(function(n){o[n]=Array.isArray(t[n])?t[n]:[]});return o}
 
@@ -71,9 +72,10 @@ function pull(){
   var p=t.people;
   if(!p||p.error||!Array.isArray(p.rows)){var e=new Error(p&&p.error?p.error:'norows');if(p&&p.error==='token')e=apiErr({error:'token'});throw e}
   var miss=[],tabs={};
-  TABS.forEach(function(n){var x=t[n];if(x&&Array.isArray(x.rows))tabs[n]=x.rows;else{tabs[n]=D.base&&D.base[n]?D.base[n]:[];if(n!=='crmcfg'&&n!=='teamdata')miss.push(n)}});
+  TABS.forEach(function(n){var x=t[n];if(x&&Array.isArray(x.rows))tabs[n]=x.rows;else{tabs[n]=D.base&&D.base[n]?D.base[n]:[];if(n!=='crmcfg'&&n!=='teamdata'&&n!=='crmday')miss.push(n)}});
   /* teamdata only feeds the GSV ring: if it fails, everything else still works and the ring says why */
   var td=t.teamdata;D.teamErr=td&&Array.isArray(td.rows)?'':(td&&td.error?String(td.error):'not returned');if(!D.teamErr)D.teamWait=0;
+  if(t.crmday&&Array.isArray(t.crmday.rows))D.dayRead=1;
   D.base=fillTabs(tabs);D.at=Date.now();D.reads++;D.err='';D.offline=0;
   D.warn=miss.length?'These tabs did not come back from Apps Script: '+miss.join(', ')+'. Their numbers may be out of date.':'';
   lsSet(K.cache,{at:D.at,tabs:D.base});

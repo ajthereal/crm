@@ -669,6 +669,18 @@ function matchEvents(events,M,answers){
    used[i]=true;hit(w,first[w])})});
  return out}
 
+/* ---------- the day shared with HQ and his other devices: tab crmday, one row {date, state, at}. Closer writes it, HQ only shows it ---------- */
+/* the row read: {state, at}, or null when there is none or it cannot be read. The date is taken from the state (a Sheet may rewrite a date cell) */
+function dayRow(rows){
+ var r=rows&&rows[0],s=null;try{s=JSON.parse(r.state)}catch(e){}
+ return s&&s.date&&Array.isArray(s.picks)?{state:s,at:+r.at||0}:null}
+/* 'adopt' the shared state, 'publish' this device's, or '' for nothing. shared = dayRow(), local = the state on this device,
+   seen = {json, at} of what this device last published or adopted */
+function dayShare(shared,local,seen,today){
+ if(local&&local.date!==today)local=null;
+ if(shared&&shared.state.date===today&&(!local||shared.at>seen.at))return 'adopt';
+ return local&&JSON.stringify(local)!==seen.json?'publish':''}
+
 if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSED:CLOSED,REASONS:REASONS,CFG_DEF:CFG_DEF,HISTORY_START:HISTORY_START,
  pd:pd,dnum:dnum,diso:diso,addD:addD,addM:addM,todayIn:todayIn,monthShift:monthShift,monthName:monthName,fmtD:fmtD,ago:ago,
  phoneN:phoneN,igN:igN,waUrl:waUrl,igUrl:igUrl,nameOf:nameOf,num:num,fmtRp:fmtRp,cycle:cycle,cfgFrom:cfgFrom,cfgRows:cfgRows,gsvNum:gsvNum,gsvFor:gsvFor,fmtN:fmtN,isLive:isLive,model:model,
@@ -676,5 +688,5 @@ if(typeof module!=='undefined')module.exports={STAGES:STAGES,UP:UP,CAD:CAD,CLOSE
  powerHour:powerHour,chatsOn:chatsOn,reportDay:reportDay,touchedOn:touchedOn,tapOp:tapOp,doneSet:doneSet,TAP_RESULT:TAP_RESULT,WAIT_CHOICE:WAIT_CHOICE,WAIT_RESULT:WAIT_RESULT,phShown:phShown,closesIn:closesIn,movesIn:movesIn,pipeline:pipeline,scoreboard:scoreboard,todayStats:todayStats,search:search,applyMove:applyMove,applyOp:applyOp,SET_KEYS:SET_KEYS,
  phoneCheck:phoneCheck,igClean:igClean,igCheck:igCheck,contactCheck:contactCheck,gsvCell:gsvCell,settleInfo:settleInfo,settleLine:settleLine,scriptUpToDate:scriptUpToDate,contactSaved:contactSaved,updateAction:updateAction,
  DRAG_VER:DRAG_VER,scriptVer:scriptVer,DROP:DROP,DROP_NAME:DROP_NAME,freeOk:freeOk,dropTargets:dropTargets,dropAsks:dropAsks,reasonLabel:reasonLabel,restOps:restOps,keepsStage:keepsStage,dropDeps:dropDeps,applyQueue:applyQueue,
- DAY_STEPS:DAY_STEPS,DAY_DEF:DAY_DEF,reachable:reachable,dayCandidates:dayCandidates,dayGroup:dayGroup,pickMix:pickMix,planToday:planToday,syncDay:syncDay,dayView:dayView,planAhead:planAhead,bringForward:bringForward,
+ dayRow:dayRow,dayShare:dayShare,DAY_STEPS:DAY_STEPS,DAY_DEF:DAY_DEF,reachable:reachable,dayCandidates:dayCandidates,dayGroup:dayGroup,pickMix:pickMix,planToday:planToday,syncDay:syncDay,dayView:dayView,planAhead:planAhead,bringForward:bringForward,
  dayBands:dayBands,weekEnd:weekEnd,bigName:bigName,longDay:longDay,cleanText:cleanText,storyOf:storyOf,dayWhy:dayWhy,closeToYes:closeToYes,monthSentence:monthSentence,matchEvents:matchEvents};

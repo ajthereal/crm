@@ -668,5 +668,22 @@ t('report button: stays for an earlier day until its taps have an outcome',funct
  eq(R([]),'');eq(R([r('a','2026-12-17','Messaged')]),'2026-12-17');eq(R([r('a','2026-12-17','Messaged'),r('a','2026-12-17','Replied')]),'');
  eq(R([r('a','2026-12-17','Messaged'),r('b',TD,'Messaged')]),TD);eq(R([r('a','2026-12-01','Messaged')]),'');eq(R([r('a','2026-12-15','Messaged'),r('b','2026-12-16','Messaged')]),'2026-12-16')});
 
+/* ---------- the shared day (tab crmday) ---------- */
+t('dayRow reads the one row, and nothing from a broken or missing one',function(){
+ var st={date:TD,n:10,more:0,picks:[],back:[]};
+ eq(L.dayRow([{date:'Fri Dec 18 2026 00:00:00 GMT+0700',state:JSON.stringify(st),at:'50'}]),{state:st,at:50});
+ eq([L.dayRow([]),L.dayRow(undefined),L.dayRow([{state:'{'}]),L.dayRow([{state:'{"date":"2026-12-18"}'}])],[null,null,null,null])});
+t('dayShare: adopt, publish or nothing',function(){
+ var mine={date:TD,picks:[1]},json=JSON.stringify(mine),row={state:{date:TD,picks:[2]},at:100},old={state:{date:'2026-12-17',picks:[]},at:900};
+ var f=function(sh,local,at,j){return L.dayShare(sh,local,{json:j===undefined?json:j,at:at},TD)};
+ eq(f(row,null,500),'adopt','no state here today');
+ eq(f(row,{date:'2026-12-17',picks:[]},500),'adopt','yesterday here');
+ eq(f(row,mine,99),'adopt','newer than what this device saw');
+ eq(f(row,mine,100),'','nothing changed');
+ eq(f(row,mine,100,'other'),'publish','changed here since');
+ eq(f(null,mine,0,''),'publish','nothing shared yet');
+ eq(f(old,mine,100,''),'publish','a row from yesterday is not taken');
+ eq(f(null,null,0),'');eq(f(old,null,0),'')});
+
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);

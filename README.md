@@ -8,7 +8,7 @@ The app opens on the **day view**. The menu there (top right) has Full CRM, Refr
 
 One person at a time. Who needs him now stands in front, big; everyone else is further back. He is never asked how it went: in the evening he says "report my day" to Claude, which reads the Sheet.
 
-- **Today's people** (10 by default, 5 to 25, kept on the device): meetings from the calendar first (each takes 3 places), then promised follow-ups (max 40%), new names (30%), other overdue, stalled and reorder (20%), try again (10%); places a group cannot fill go to the others. Only people with a phone number or Instagram. The picks are fixed for the day on the device.
+- **Today's people** (10 by default, 5 to 25, kept on the device): meetings from the calendar first (each takes 3 places), then promised follow-ups (max 40%), new names (30%), other overdue, stalled and reorder (20%), try again (10%); places a group cannot fill go to the others. Only people with a phone number or Instagram. The picks are fixed for the day and shared through the `crmday` tab (the demo does not share).
 - **Done** = a contact logged today, or moved to a later date today. Message logs the chat as before; We already talked (We met) logs it with no method. Someone contacted who was not picked counts as done, and the last open pick steps back to tomorrow.
 - **Not now**: 1, 2 or 3 months uses the same changes as Contact again later; Next week and Tomorrow only set the next date.
 - **Everyone** (tap the bands, or swipe down on the sky): everyone else by when they come up. The future days are a projection only, never written to the Sheet.
@@ -36,6 +36,7 @@ Everything is in the HQ Data Google Sheet, through the same Apps Script web app 
 | purchases | the order log, append only. `src` = `seed` (backfilled from lastOrder, never counts as a close), `crm` (logged here), empty (logged in HQ) |
 | touchlog | contact log, append only |
 | stagelog | stage history, append only (starts Dec 17, 2026) |
+| crmday | one row `date`, `state`, `at`: today's people as the day view picked them. Written by Closer only, so iPhone and iPad show the same list and HQ shows it on its Today. The newer one wins |
 | crmcfg | settings as `key`, `value` rows (GSV target, targets, goals, sources, reorder window) |
 | teamdata | read only: GSV = the last `tov` row with scope `personal` for the month; as-of date = latest `snap` row of PT. ALVACY HANA UTAMA (or `pv` asof, or the tov note's date). If it can't be read, the ring says so and the rest works. |
 

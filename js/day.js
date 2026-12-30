@@ -2,7 +2,7 @@
    Screens: front, not now, everyone, one band's list, the month. Rendering and taps only; who is picked and every
    number come from logic.js. Loads before app.js, which starts it and owns the sheets, the queue and the Sheet. */
 'use strict';
-var DK={n:'crm-day-n',day:'crm-day',cal:'crm-day-cal',who:'crm-day-who'};
+var DK={n:'crm-day-n',day:'crm-day',cal:'crm-day-cal',who:'crm-day-who',seen:'crm-day-seen'};
 /* the demo keeps its own copies, like the other keys */
 if(typeof DEMO_DB!=='undefined')Object.keys(DK).forEach(function(k){DK[k]=DK[k].replace('crm-','crm-demo-')});
 var DY={screen:'front',state:null,view:null,who:'',depth:2,reason:'',hold:'',holdT:0,key:'',listN:50,from:'front',cur:'',bands:[],cal:null,calErr:false,drag:false,y0:null,html:''};
@@ -31,14 +31,44 @@ function answer(key,v){var a=answers();a.who[key]=v;
  Object.keys(a.who).forEach(function(k){if(k.slice(0,10)<TODAY)delete a.who[k]});
  lsSet(DK.who,a);render()}
 
+/* ---------- the day shared with HQ and his other devices (tab crmday); the rule is dayShare in logic.js ---------- */
+var SHT=0,SHBUSY=false;
+function daySeen(){return lsGet(DK.seen,null)||{json:'',at:0}}
+function dayShared(){return D.dayRead&&D.base?dayRow(D.base.crmday):null}
+/* take over the shared state, with its People per day */
+function dayAdopt(shared){
+ DY.state=shared.state;lsSet(DK.day,shared.state);if(DAY_STEPS.indexOf(shared.state.n)>-1)lsSet(DK.n,shared.state.n);
+ lsSet(DK.seen,{json:JSON.stringify(shared.state),at:shared.at})}
+function dayPublishSoon(){
+ clearTimeout(SHT);
+ if(typeof DEMO_DB!=='undefined'||!connected()||!D.dayRead||!DY.state||JSON.stringify(DY.state)===daySeen().json)return;
+ SHT=setTimeout(dayPublish,1500)}
+/* read the row once more just before writing, so a newer one from another device is taken over, never written over.
+   A failure says nothing on screen: the next change or read tries again */
+function dayPublish(){
+ if(SHBUSY||D.loading){SHT=setTimeout(dayPublish,1500);return}
+ SHBUSY=true;
+ getTab('crmday').then(function(rows){
+  var s=DY.state,what=dayShare(dayRow(rows),s,daySeen(),todayIn());
+  D.base.crmday=rows;
+  if(what==='adopt'){SHBUSY=false;render();return}
+  if(what!=='publish'||!s||s.date!==todayIn()){SHBUSY=false;return}
+  var json=JSON.stringify(s),row={date:s.date,state:json,at:String(Date.now())};
+  return postJSON({name:'crmday',rows:[row]}).then(function(){
+   lsSet(DK.seen,{json:json,at:+row.at});D.base.crmday=[row];lsSet(K.cache,{at:D.at,tabs:D.base});SHBUSY=false;
+   /* changed again while this one was on its way */
+   dayPublishSoon()})
+ }).catch(function(e){SHBUSY=false;console.warn('crmday not saved',e)})}
+
 /* ---------- today's state ---------- */
 function dayCompute(){
  var rows=calRows(),match=rows?matchEvents(rows,M,answers()):null;
- var stored=DY.state||lsGet(DK.day,null);
+ var stored=DY.state||lsGet(DK.day,null),shared=dayShared();
+ if(dayShare(shared,stored,daySeen(),TODAY)==='adopt'){dayAdopt(shared);stored=shared.state}
  var s=syncDay(M,stored,{n:dayN(),meetings:match?match.meetings:null});
  /* a day is fixed once it is made from today's read of the Sheet (or the read failed): never from an old copy that is about to be replaced */
  var settled=D.reads>0||!!D.err||(D.at&&todayIn(new Date(D.at))===TODAY)||(stored&&stored.date===TODAY);
- if(s&&settled){DY.state=s;lsSet(DK.day,s)}else DY.state=null;
+ if(s&&settled){DY.state=s;lsSet(DK.day,s);dayPublishSoon()}else DY.state=null;
  DY.shown=s;DY.view=dayView(M,s);DY.ask=match&&match.ask.length?match.ask[0]:null}
 
 /* ---------- pieces ---------- */

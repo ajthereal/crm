@@ -47,7 +47,8 @@ function scrollTop0(){var el=scroller();if(el)el.scrollTop=0;else window.scrollT
 
 /* ---------- data to screen ---------- */
 function rebuild(){TODAY=todayIn();M=model(viewTabs(TODAY),TODAY)}
-function onData(){rebuild();render();if(SH&&(SH.kind==='person'||SH.kind==='source')){var a=document.activeElement;if(!(a&&SH.el.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName)))drawSheet()}openLink()}
+function onData(){rebuild();render();if(!dayOn())dayCompute(); /* the shared day is kept up to date from Full CRM too */
+ if(SH&&(SH.kind==='person'||SH.kind==='source')){var a=document.activeElement;if(!(a&&SH.el.contains(a)&&/INPUT|TEXTAREA/.test(a.tagName)))drawSheet()}openLink()}
 function refresh(quiet){
  if(!connected()){openSheet('settings');return Promise.resolve()}
  D.loading=1;render();dayCal();
